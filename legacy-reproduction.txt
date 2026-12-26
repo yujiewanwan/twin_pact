@@ -1,0 +1,2 @@
+Before any poll response: 读书 / 该做啦 · 08:00 / 我完成了 / 文字 / 图片
+V1 reproduced: success toast but still unchecked after 3.15s under gated polling
