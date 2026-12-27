@@ -22,16 +22,9 @@ mvn -o package && trial=$(mktemp -d) && java -jar target/twin-pact-4.4.1.jar \
 | [src/main/resources](src/main/resources) | 应用配置和数据库结构。static 下的 HTML、CSS、JS 与插图打包到 JAR |
 | [src/test/java/pact](src/test/java/pact) | Maven 运行的 Java 测试 |
 | [tests](tests) | js 放浏览器计算逻辑测试，python 放假服务、接口、浏览器和迁移验证 |
-| [legacy/python](legacy/python) | 旧实现和演示，供迁移测试和历史参考 |
-| [docs](docs) | 使用指南、设计、历史说明和报告 |
+| [docs](docs) | Mac 配置、产品设计、依赖说明与版本清单 |
 
-完整验收仍从根目录执行 `sh verify-441.sh`。它检查 JAR 中的资源与源码是否一致，生成的截图写到 `target/screenshots/`。旧版按钮与当前界面不同，历史浏览器脚本不属于正式验收。
-
-Java 21、Spring Boot 4.2.1、Spring AI 2.1.1、OpenAI SDK 5.12.1、SQLite JDBC 3.55.0.0 和同源网页。详见[升级说明](docs/dependencies.md)与[完整版本清单](docs/dependency-versions.csv)。请使用本版本 JAR，历史 Python 服务、单文件演示和旧验收脚本不支持新的创建协议。此前文档和截图仅作历史记录。启动参数和独立数据库示例见 Mac 说明。
-
-## 4.4.1 改期核对
-
-离线验收生成周三预览图 `target/screenshots/441-wednesday.png`。已有日程的一轮修改按整体核对。替换全部星期、移动其中一天、新增和排除分别核对，时间相对上一版计算。若日期有歧义、模型漏改或多改了字段，保留原稿和条款并追问。明确改动需要重新说全，上一轮待澄清的改动不会在下一轮偷偷生效。模型仍不可缺少。
+运行环境为 Java 21、Spring Boot 4.2.1、Spring AI 2.1.1、OpenAI SDK 5.12.1 和 SQLite JDBC 3.55.0.0。详见[依赖说明](docs/dependencies.md)与[版本清单](docs/dependency-versions.csv)。
 
 ## 创建与改期
 
@@ -50,7 +43,11 @@ Java 21、Spring Boot 4.2.1、Spring AI 2.1.1、OpenAI SDK 5.12.1、SQLite JDBC 
 sh verify-441.sh
 ```
 
-以下 Python 文件都在 `tests/python/`。脚本不安装软件，使用 Maven 离线构建和临时数据库。edit_e2e.py 逐轮比对假模型收到的内容、模拟输出、后端、浏览器与伙伴状态，模拟模型故障、处理成功后响应丢失、双击和越权。可另放旧 JAR 至 target/twin-pact-4.4.0.jar，执行 `env -u OPENAI_API_KEY python3 tests/python/edit_e2e.py --before` 重现旧版异常。native_e2e.py 检验真实 JAR、浏览器、双人审批、假模型和发送范围。voice_e2e.py 用模拟浏览器语音接口和假音频验证授权及禁用分支。VoiceTest 在内存里拦截官方端点请求。java_verify.py 通过聊天创建虚构前置记录，再检查 HTTP 权限、媒体和同步。migration_check.py 在一次性数据库中检查历史数据重启与读取。旧 live_insights.py 涉及真实外部服务，不属于本轮验收，旧创建页的测试脚本仅适用于旧版本。
+脚本使用临时数据库、虚构账号和本机假模型，检查 JAR 资源、聊天创建与更正、双人审批、提醒、媒体权限和重启。测试截图写入 target/screenshots/。Python 只在测试时使用。
+
+- weekday_e2e.py 和 edit_e2e.py 检查模型提案、服务端校验与页面预览是否一致，包括星期编码、执行人、时间歧义与重试。
+- migration_check.py 直接构造旧 SQLite 格式的虚构记录，验证 Java 对会话、打卡和奖励的兼容性。
+- 如需验证 Boot 3 到 Boot 4 的升级，参见[跨版本测试](docs/dependencies.md#复验)。
 
 ## Java 实现
 

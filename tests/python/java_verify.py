@@ -2,12 +2,12 @@
 from repo_paths import TARGET
 import os, subprocess, tempfile, socket, time, unittest, sys
 from playwright.sync_api import sync_playwright
-import test_pact, test_companion, test_v2, race
+from contracts import Contracts, PLAN
+import race
 from fake_model import fixture
 
 class Java:
     jar=TARGET / 'twin-pact-4.4.1.jar'
-    restart_for_model=True
     def __init__(self,tmp):
         self.path=tmp+'/test.sqlite'
         with socket.socket() as sock:
@@ -40,26 +40,19 @@ class Java:
             except OSError:time.sleep(.1)
         raise TimeoutError('Java service startup')
 
-    # e2e.run switches from default-off to its synthetic fixture. Restart on the same db.
-    model=property(fset=start)
 
 def contracts(java):
-    class AgainstJar(test_pact.PairCase):
+    class AgainstJar(Contracts):
         server=java
-        @classmethod
-        def setUpClass(cls):pass
-        @classmethod
-        def tearDownClass(cls):pass
         def call(self,person,op,expected=200,origin=None,**data):
-            # The old media/companion fixtures need a known active schedule.
             # Seed through a real chat turn and confirmation, never a back door.
             if op=='propose' and expected==200 and not data.get('retire'):
-                self.assertEqual(data,dict(test_pact.PLAN,every=0))
+                self.assertEqual(data,dict(PLAN,every=0))
                 s=super().call(person,'status')
                 return create_plan(lambda op,**kw:super(AgainstJar,self).call(person,op,**kw),s,'散步','09:00')
             return super().call(person,op,expected,origin,**data)
         def test_closed_creation(self):
-            self.call('a','propose',403,**test_pact.PLAN)
+            self.call('a','propose',403,**PLAN)
             self.call('b','suggest',410,phrase='散步',consent=True)
         def test_approval_replay(self):
             from concurrent.futures import ThreadPoolExecutor
@@ -70,28 +63,22 @@ def contracts(java):
             self.assertTrue(all(len(r['tasks'])==1 for r in results))
             self.call('a','accept',403,id=1)
             self.call('b','accept',id=1)
-            self.call('a','propose',base=1,retire=True,**dict(test_pact.PLAN,every=0))
+            self.call('a','propose',base=1,retire=True,**dict(PLAN,every=0))
             self.call('a','accept',403,id=2)
             self.call('b','accept',id=2)
             self.assertIn('stop',self.call('a','status')['tasks'][0])
         def test_calendar(self):
-            self.call('a','propose',**dict(test_pact.PLAN,every=0))
+            self.call('a','propose',**dict(PLAN,every=0))
             self.call('b','accept',id=1)
             self.assertEqual(self.call('a','calendar')['count'],0)
             text=self.call('b','calendar')['ics']
             self.assertIn('BEGIN:VALARM',text)
             self.assertNotIn('散步',text)
-    for source,names in [(test_pact.Flow,'device concurrent_join private_photos'),
-                         (test_v2.Reliability,'clips'),
-                         (test_companion.Companion,'roles_and_isolation opt_out')]:
-        for name in names.split():
-            setattr(AgainstJar,'test_'+name,getattr(source,'test_'+name))
-    AgainstJar.prepare=test_companion.Companion.prepare
     result=unittest.TextTestRunner(verbosity=2).run(unittest.defaultTestLoader.loadTestsFromTestCase(AgainstJar))
     if not result.wasSuccessful():raise SystemExit(1)
 
-def create_plan(call,s,title,at,confirm=True):
-    actor="我" if s['me']==1 else "伙伴"
+def create_plan(call,s,title,at,confirm=True,owner=1):
+    actor="我" if s["me"]==owner else "伙伴"
     raw=actor+'每天'+at+title+'，不设时长，奖励一起看电影'
     result=call('chat',consent=True,policy='chat-v2',previous='',target=s['model'],zone=s['zone'],
         scope=s['scope'],input=raw,draft={},base=0,history=[],shared=[],shareIds=[])
@@ -110,5 +97,5 @@ if __name__=='__main__':
             contracts(java)
             if '--http' not in sys.argv:
                 with sync_playwright() as pw,pw.chromium.launch(executable_path='/usr/bin/chromium') as browser:
-                    race.photo_race(browser,java.url,False,create_plan)
+                    race.photo_race(browser,java.url,create_plan)
         finally:java.stop()

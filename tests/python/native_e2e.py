@@ -5,8 +5,7 @@ from PIL import Image
 from playwright.sync_api import sync_playwright,expect
 from java_verify import Java
 from fake_model import fixture
-from screenshots import api
-from e2e import click,fits
+from browser import api, click,fits
 
 def post(page,**body):
     return page.evaluate("""async body=>(await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})).status""",body)

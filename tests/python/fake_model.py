@@ -5,9 +5,6 @@ import json
 import time
 import threading
 
-SUGGESTION=dict(title='读星星故事',days=[0,1,2,3,4,5,6],time='18:35',every=0,until='19:00')
-
-
 class Fake(BaseHTTPRequestHandler):
     def log_message(self,*args):
         pass
@@ -47,15 +44,8 @@ class Fake(BaseHTTPRequestHandler):
         if raw=='拒绝' or (getattr(self.server,'fail_first',False) and len(self.server.calls)==1):
             self.send_error(503)
             return
-        outputs={'想读故事':dict(SUGGESTION,title='读故事',days=None,time=None,until=None),
-                 '越权':dict(SUGGESTION,reward='礼物',op='accept'),
-                 '错时':dict(SUGGESTION,time='27:88'),
-                 '空':None,'错日':dict(SUGGESTION,days=[True])}
-        content='非JSON' if raw=='乱' else json.dumps(outputs.get(raw,SUGGESTION))
+        content='非JSON'
         sample='小月每周一、三、五晚上七点练琴'
-        if raw==sample:
-            invented=dict(title='练琴1小时',days=[0,2,4],time='19:00',every=0,until='18:00')
-            content=json.dumps(invented)
         if chat and raw!='乱':
             patches={sample:dict(title='练琴1小时',duration=60,who='partner',days=[0,2,4],time='19:00'),
                      '我想画画':dict(title='画画',who='me',days=[0,1,2,3,4],time='08:00'),

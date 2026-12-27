@@ -6,8 +6,7 @@ import tempfile,base64
 from fake_model import fixture
 from java_verify import Java
 from native_e2e import pair,post
-from screenshots import api
-from e2e import click,fits
+from browser import api, click,fits
 
 MOCK="""()=>{
   window.started=window.stopped=window.localCount=0;

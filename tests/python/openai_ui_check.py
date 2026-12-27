@@ -1,9 +1,8 @@
 """Offline only. Launch without a key, then simulate a configured status in the browser."""
 import tempfile
 from java_verify import Java
-from screenshots import api
 from playwright.sync_api import sync_playwright, expect
-from e2e import click, fits
+from browser import api, click, fits
 
 with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
     java=Java(tmp)
@@ -23,17 +22,15 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
             expect(a.locator('#modelStatus')).to_contain_text('未获得 OPENAI_API_KEY')
             click(a,'关闭')
             click(a,'＋ 新约定')
-            expect(a.locator('#ai')).to_be_hidden()
-            click(a,'练琴')
-            expect(a.locator('[name=title]')).to_have_value('练琴20分钟')
+            expect(a.locator('#chatSend')).to_be_disabled()
             click(a,'关闭')
-            print('PASS: Spring Boot OpenAI mode without environment variable, no model button, rules working')
+            print('PASS missing key disables chat submission')
             requests=[]
             def route(req):
                 op=req.request.post_data_json['op']
                 requests.append(op)
                 if op=='status':
-                    req.fulfill(json=dict(status,missingModelKey=False,canAdvise=True,
+                    req.fulfill(json=dict(status,missingModelKey=False,canAdvise=True,canChat=True,
                         model=dict(provider='openai',name='fixture')))
                 else:
                     req.abort()
@@ -43,12 +40,10 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
             expect(a.locator('#modelStatus')).to_contain_text('api.openai.com')
             click(a,'关闭')
             click(a,'＋ 新约定')
-            expect(a.locator('#availability')).to_contain_text('可能产生费用')
-            expect(a.locator('#ai')).to_be_visible()
-            click(a,'练琴')
-            click(a,'帮我找空档')
-            a.locator('#options summary').click()
-            expect(a.locator('#options')).to_contain_text('api.openai.com')
+            expect(a.locator('#chatRecipient')).to_contain_text('可能产生费用')
+            expect(a.locator('#chatRecipient')).to_contain_text('api.openai.com')
+            a.fill('#chatInput','我想练琴')
+            expect(a.locator('#chatSend')).to_be_disabled()
             fits(a)
             assert requests and set(requests)=={'status'}
             print('PASS: simulated configured UI, official recipient and fee warning, no automatic transmission')

@@ -1,14 +1,12 @@
 """Offline packaged-JAR comparison, synthetic paired identities and model transport."""
-from repo_paths import TARGET, screenshot
-import json,sys,tempfile
+from repo_paths import screenshot
+import json,tempfile
 from playwright.sync_api import sync_playwright,expect
 from java_verify import Java
 from fake_model import fixture
 from native_e2e import post
-from e2e import click,fits
-from screenshots import api
+from browser import api, click,fits
 
-before='--before' in sys.argv
 start='小蓝每周一19:00练琴20分钟'
 move='改为每周三，晚半小时'
 explicit='把练琴从每周一改为每周三19:30，每次20分钟'
@@ -60,13 +58,6 @@ def run(browser,j,m):
         return result
     chat()
     one=turn(move,dict(days=[2],time='19:30'))
-    if before:
-        assert one['draft']==dict(base,time='19:30') and one['ask']=='clarify'
-        two=turn(explicit,dict(days=[2],time='19:30',duration='20分钟'))
-        assert two['draft']==one['draft'] and two['ask']=='clarify'
-        assert not api(b,'status')['tasks']
-        print('PASS reproduced 4.4.0 partial update despite correct fixture, no proposal')
-        return
     assert one['draft']==wed and one['ask']=='none'
     from datetime import date,timedelta
     state=api(a,'status')
@@ -162,7 +153,6 @@ def run(browser,j,m):
 if __name__=='__main__':
     with tempfile.TemporaryDirectory() as tmp,fixture() as m,sync_playwright() as pw:
         j=Java(tmp)
-        if before:j.jar=TARGET / 'twin-pact-4.4.0.jar'
         try:
             j.start(m.config)
             with pw.chromium.launch(executable_path='/usr/bin/chromium') as browser:run(browser,j,m)

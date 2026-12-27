@@ -1,6 +1,4 @@
-# Twin Pact 4.4.1 依赖升级
-
-本次从整理版 85c23855 开始，保持项目版本、启动参数、静态资源和 SQLite 表结构。新旧 JAR 的文件名相同，使用独立目录和新的预览数据库。
+# Twin Pact 4.4.1 依赖说明
 
 ## 核对范围
 
@@ -18,7 +16,7 @@ JAR 内有 64 个库。6 个 Spring Boot 聚合 starter 没有独立打包，Boo
 
 ## 复验
 
-使用已有依赖缓存和项目 README 所列测试工具，在仓库根目录执行以下命令。首次构建如未缓存新版 Maven 依赖，需要按项目授权从 Maven Central 获取。旧 Mac 启动器固定了原 JAR 校验值，不应混用旧启动器和新 JAR。
+使用已有依赖缓存和项目 README 所列测试工具，在仓库根目录执行以下命令。首次构建如未缓存新版 Maven 依赖，需要按项目授权从 Maven Central 获取。
 
 ```sh
 unset OPENAI_API_KEY

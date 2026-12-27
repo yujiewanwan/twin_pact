@@ -1,13 +1,9 @@
-"""Shared test paths. Only the test process imports the previous Python API."""
+"""Project paths for Java package verification."""
 from pathlib import Path
-import sys
 
 TESTS = Path(__file__).resolve().parent
 ROOT = TESTS.parents[1]
-LEGACY = ROOT / 'legacy/python'
-WEB = ROOT / 'src/main/resources/static'
-TARGET = ROOT / 'target'
-sys.path.insert(0, str(LEGACY))
+TARGET = ROOT / "target"
 
 
 def screenshot(name):

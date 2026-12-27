@@ -5,7 +5,7 @@ import tempfile
 from zipfile import ZipFile
 from java_verify import Java, create_plan
 from fake_model import fixture
-from test_pact import PairCase
+from contracts import PairCase
 
 def check(old):
     with ZipFile(old) as jar:

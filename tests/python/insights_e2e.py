@@ -3,10 +3,9 @@ from repo_paths import screenshot
 from datetime import date, timedelta
 import json, sqlite3, tempfile
 from playwright.sync_api import sync_playwright, expect
-from java_verify import Java
+from java_verify import Java, create_plan
 from fake_model import fixture
-from screenshots import api
-from e2e import click, fits
+from browser import api, click, fits
 
 
 def run(browser, java, model):
@@ -18,9 +17,13 @@ def run(browser, java, model):
         p.wait_for_selector('#create')
     api(a,'create',name='星星',zone='Asia/Shanghai')
     api(b,'join',name='云朵',code=api(a,'invite',kind='partner')['code'])
-    for name,at in [('练琴 20 分钟','18:30'),('散步 15 分钟','19:00')]:
-        t=api(b,'propose',title=name,time=at,who=0,every=0,days=list(range(7)))
+    model.patches={}
+    for name,at in [('练琴','18:30'),('散步','19:00')]:
+        model.patches[f'伙伴每天{at}{name}，不设时长，奖励一起看电影']=dict(
+            title=name,who='partner',time=at,days=list(range(7)),duration='',reward='一起看电影')
+        t=create_plan(lambda op,**kw:api(b,op,**kw),api(b,'status'),name,at,owner=0)
         api(a,'accept',id=t['seq'])
+    model.calls.clear()
     today=date.fromisoformat(api(a,'status')['day'])
     with sqlite3.connect(java.path) as db:
         room=json.loads(db.execute('select body from rooms').fetchone()[0])
@@ -71,38 +74,13 @@ def run(browser, java, model):
     expect(a.locator('#quiet')).to_be_checked()
     fits(a)
     click(a,'关闭')
-    click(a,'＋ 新约定')
-    a.fill('[name=title]','阅读 10 分钟')
-    click(a,'帮我找空档')
-    expect(a.locator('#options')).to_contain_text('重叠')
-    fits(a)
-    assert a.locator('[data-slot]').count()>=2
-    choose(a)
-    expect(a.locator('#options')).to_contain_text('AI 建议选')
-    expect(a.locator('[name=time]')).to_have_value('19:00')
-    a.locator('#arrange').evaluate('e=>e.scrollIntoView({block:"start"})')
-    a.screenshot(path=screenshot('arrange.png'))
-    a.locator('[data-slot]').first.click()
-    assert a.input_value('[name=time]')!='19:00'
-    model.selection={'choice':0,'action':1,'op':'done'}
-    click(a,'帮我找空档')
-    choose(a)
-    expect(a.locator('#options')).to_contain_text('AI 暂不可用')
-    assert len(model.calls)==5
+    assert len(model.calls)==3
     for _,headers,request in model.calls:
         assert not any(k in headers for k in ('Authorization','Cookie'))
         raw=request['messages'][1]['content']
         assert all(type(v) is int for row in json.loads(raw) for v in row)
         assert not any(s in str(request) for s in ('PRIVATE_TEST','星星','练琴','散步','阅读'))
     assert api(a,'status')['revision']==initial['revision']
-    click(a,'发给伙伴确认')
-    expect(a.locator('dialog')).not_to_be_visible()
-    assert api(b,'status')['tasks'][-1]['state']=='pending'
-    b.reload()
-    click(b,'约定 1')
-    click(b,'同意')
-    expect(b.get_by_text('没有待确认的约定')).to_be_visible()
-    assert api(a,'status')['tasks'][-1]['state']=='active'
     # Deterministic wall-clock snapshot in the browser only, no live service clock change.
     a.evaluate("""()=>{
         const orig=state;
@@ -127,7 +105,7 @@ def run(browser, java, model):
     }""")
     print('PASS: simulated clock grouped, once-only early and due reminders, overnight quiet suppression')
     assert not errors,errors
-    print('PASS: weekly history, timing, per-device reminders, local conflict avoidance, 4 AI selections, numeric-only opt-in, forbidden output fallback, no mutations, paired approval, four widths')
+    print('PASS: weekly history, timing, per-device reminders, 3 AI selections, numeric-only opt-in, no mutations, four widths')
 
 
 if __name__=='__main__':

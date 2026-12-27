@@ -1,12 +1,11 @@
 """Synthetic chat through the packaged server and Chromium, no real provider."""
-import json,sys,tempfile
+import json,tempfile
 from datetime import date,timedelta
 from playwright.sync_api import sync_playwright,expect
 from java_verify import Java
 from fake_model import fixture
 from native_e2e import post
-from e2e import click
-from screenshots import api
+from browser import api, click
 
 first='每周一、三、五7点练琴，20分钟'
 fix='我自己。是每周一、三、五晚上7点，不是周二、四、六。'
@@ -50,22 +49,10 @@ def run(browser,j,m):
         assert not api(b,'status')['tasks']
         return out
     x=turn(first,old)
-    if '--before' in sys.argv:
-        assert x['draft']==old and '每周二、四、六 · 07:00' in a.inner_text('#chatPlan')
-        y=turn(fix,correct)
-        assert y['held'] and y['draft']==old
-        return
     assert x['draft']==dict(title='练琴',duration='20分钟',days=[0,2,4]) and x['ask']=='time'
     expect(a.locator('#chatPlan')).to_contain_text('每周一、三、五 · 时间待定')
     expect(a.locator('#confirmPlan')).to_be_hidden()
     assert post(a,op='approveDraft',scope=api(a,'status')['scope'],preview=x['preview'],confirm=True)==409
-    if '--before-correction' in sys.argv:
-        for patch,ask in [(correct,'none'),({},'clarify'),({'time':'19:00'},'none')]:
-            y=turn(correction,patch,ask)
-            assert y['held'] and y['ask']=='clarify' and y['draft']==x['draft']
-            expect(a.locator('#messages p').last).to_contain_text('请说清要替换还是新增')
-        turn(correction,{},error=True)
-        return
     def restart():
         click(a,'关闭');click(a,'＋ 新约定');a.click('#enableChat')
         assert turn(first,dict(title='练琴',days=[0,2,4]),'time')['draft']==x['draft']
@@ -108,9 +95,6 @@ def run(browser,j,m):
 if __name__=='__main__':
     with tempfile.TemporaryDirectory() as tmp,fixture() as m,sync_playwright() as pw:
         j=Java(tmp)
-        if '--before-correction' in sys.argv:
-            from pathlib import Path
-            j.jar=Path(sys.argv[sys.argv.index('--before-correction')+1]).resolve(strict=True)
         try:
             j.start(m.config)
             with pw.chromium.launch(executable_path='/usr/bin/chromium') as browser:run(browser,j,m)
