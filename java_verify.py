@@ -1,5 +1,5 @@
 """Synthetic contract tests against the packaged Java service, no external calls."""
-import subprocess, tempfile, socket, time, unittest, sys
+import os, subprocess, tempfile, socket, time, unittest, sys
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 import test_pact, test_companion, test_v2, e2e, race, companion_e2e
@@ -19,13 +19,16 @@ class Java:
             self.process.terminate()
             self.process.wait(timeout=20)
 
-    def start(self,config=None):
+    def start(self,config=None,*,missing_key=False):
         self.stop()
-        args=['java','-jar','target/twin-pact-4.1.0.jar','--pact.database='+self.path,
+        args=['java','-jar','target/twin-pact-4.1.1.jar','--pact.database='+self.path,
               '--server.port='+str(self.server_address[1]),'--logging.level.root=ERROR']
         if config:
             args+=['--pact.model.name='+config['name'],'--pact.model.port='+str(config['port'])]
-        self.process=subprocess.Popen(args)
+        args.append('--pact.model.provider='+('openai' if missing_key else 'local'))
+        env=os.environ.copy()
+        env.pop('OPENAI_API_KEY',None)
+        self.process=subprocess.Popen(args,env=env)
         for _ in range(400):
             if self.process.poll() is not None:
                 raise RuntimeError('Java startup failed')

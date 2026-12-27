@@ -81,6 +81,9 @@ window.addEventListener('online',()=>request('status'));
 window.addEventListener('offline',()=>syncStatus('连接中断，显示上次记录'));
 // Personal suggestions stay in this browser unless the user explicitly sends
 // the exact numeric snapshot shown below. Never let a late response edit a form.
+function recipient(target){
+  return target.provider==='openai'?'OpenAI 官方 API（api.openai.com，可能产生费用）':'服务器本机 127.0.0.1:'+target.port;
+}
 function modelChoice(el,mode,metrics,meaning,apply){
   const target=state.model;
   if(!target||!state.canAdvise||!metrics.length){
@@ -88,8 +91,8 @@ function modelChoice(el,mode,metrics,meaning,apply){
     return;
   }
   const stamp=[state.scope,state.day,state.revision].join('/');
-  el.innerHTML=`<details><summary>可选 · 请 AI 帮我选</summary>
-    <small>接收方为服务器本机 127.0.0.1:${target.port} · ${esc(target.name)}。仅发送以下数字、固定指令和模型参数，每行依次为${meaning}。不含昵称、任务名、附件和原始记录。服务可能留存输入，请勿发送真实儿童资料。</small>
+  el.innerHTML=`<details><summary>${mode==='habit'?'可选 · AI 分析习惯':mode==='week'?'可选 · AI 选编周报':'可选 · 请 AI 帮我选'}</summary>
+    <small>接收方为${esc(recipient(target))} · ${esc(target.name)}。仅发送以下数字、固定指令和模型参数，每行依次为${meaning}。不含昵称、任务名、附件和原始记录。服务可能留存输入，请勿发送真实儿童资料。</small>
     <code>${esc(JSON.stringify(metrics))}</code>
     <button class="soft" type="button">同意发送这组数字</button></details><div role="status"></div>`;
   const send=el.querySelector('button'),out=el.querySelector('[role=status]');
@@ -227,7 +230,7 @@ function weekly(previous=false){
     <p>收到 ${r.cheers} 次鼓励 · 两人都有打卡的日子 ${r.shared} 天 · 陪伴 ${r.met} 次</p></section>
     <small>按约定日计入，含提前完成和补做，排除今天还没到点且未完成的时段。本周对比上周相同星期和时刻。</small>
     <div class="assistant" id="weekAI"></div>
-    <h3>我的习惯</h3>${r.rows.map(row=>`<section class="habit"><b>${esc(row.t.title)}</b>
+    <h3>我的习惯</h3><div id="habitAI" class="assistant"></div>${r.rows.map(row=>`<section class="habit"><b>${esc(row.t.title)}</b>
       <progress aria-label="记录进度" max="${row.total}" value="${row.done}"></progress>
       <small>${row.done} / ${row.total} 次 · 补做 ${row.makeup} 次${row.prior==null?'':' · 前一周同期 '+row.prior+' / '+row.priorTotal+' 次'}</small>
       <p>${suggest(row)}</p><small>${rhythmText(Insights.rhythm(state,row.t))}</small>${patternText(row.t)}
@@ -244,6 +247,17 @@ function weekly(previous=false){
     $('#arrange').scrollIntoView({block:'center'});
   };
   const rows=r.rows.slice(0,12);
+  const habits=r.rows.map(({t})=>({t,parts:Insights.patterns(state,t,times)}))
+    .filter(x=>x.parts).slice(0,12);
+  if(!habits.length)$('#habitAI').textContent='近 14 天内，两个时段各有至少 3 个安排日后可比较。';
+  else modelChoice($('#habitAI'),'habit',habits.map(({parts})=>parts.flatMap(x=>[x.done,x.total])),
+    '近 14 天两组时段各自的完成次数与计划次数（最多 12 项）',({choice,action},out)=>{
+      const {t,parts:[a,b]}=habits[choice];
+      const equal=a.done*b.total===b.done*a.total;
+      out.textContent='AI 关注「'+t.title+'」· 近 14 天，'+a.label+' '+a.done+'/'+a.total+' 次，'+
+        b.label+' '+b.done+'/'+b.total+' 次。'+(equal?'两组比例相同，可以继续观察。':
+          b.label+'的记录比例较低。'+['可以再观察一周。','可以先试一小步。','可以和伙伴商量换个时间。'][action]);
+    });
   modelChoice($('#weekAI'),'week',rows.map(x=>[x.total,x.done,x.makeup,x.days,x.cheers]),
     '应记次数、完成次数、补做次数、打卡天数、鼓励次数（最多 12 项）',({choice,action},out)=>{
       const row=rows[choice];
@@ -664,9 +678,9 @@ function editor(t){
   const target=state.model;
   ai.hidden=!target;
   info.textContent=target?
-    '接收方：服务器本机 127.0.0.1:'+target.port+' · '+target.name+
+    '接收方为'+recipient(target)+' · '+target.name+
     '。点击发送仅提交上面一句话及固定安排指令，不附带打卡、昵称或其他表单。服务可能留存输入，请勿填写儿童或个人信息。':
-    'AI 模型未启用，可用本地规则或手填。';
+    state.missingModelKey?'OpenAI 未连接，服务器缺少 OPENAI_API_KEY。可用本地规则或手填。':'AI 模型未启用，可用本地规则或手填。';
   if(target)info.after(ai);
   $('#parse').onclick=()=>{
     if(!phrase.value.trim())return tell('先写一句想做的事吧');
@@ -699,6 +713,7 @@ function devices(){
   modal(`<h2>我的设备</h2><p>当前身份 · ${esc(state.names[state.me])}</p>
     <p>在另一台设备输入此码将获得你的全部权限。只给自己使用。</p>
     <button id="link">生成我的设备码</button>
+    <h3>AI 助手</h3><p id="modelStatus">${state.model?esc(recipient(state.model))+' · '+esc(state.model.name)+'。仅在你确认发送后请求，未验证连接。':state.missingModelKey?'未连接 · 服务器未获得 OPENAI_API_KEY，当前使用本地规则。':'当前使用本地规则，服务器未启用模型。'}</p>
     <h3>提醒设置</h3><button id="preferences" class="soft">我的提醒</button>
     <p class="muted">前台自动提醒。导出今天起七天的个人日历（无任务名称），导入系统日历后由系统管理。调整后须清理旧事件再导入。请留意日历账户同步范围。</p>
     <button id="calendar">导出七天提醒</button>

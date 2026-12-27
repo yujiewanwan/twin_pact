@@ -42,17 +42,21 @@ def run(browser, java, model):
     expect(a.locator('.habit').first).to_contain_text('晚 20 分钟')
     assert not model.calls
     model.selection={'choice':0,'action':1}
-    def choose(p):
-        p.locator('dialog .assistant summary').click()
-        click(p,'同意发送这组数字')
-    choose(a)
+    def choose(p,selector='dialog .assistant'):
+        root=p.locator(selector)
+        root.locator('summary').click()
+        root.get_by_role('button',name='同意发送这组数字').click()
+    choose(a,'#weekAI')
     expect(a.locator('#weekAI')).to_contain_text('AI 选编')
+    choose(a,'#habitAI')
+    expect(a.locator('#habitAI')).to_contain_text('AI 关注')
     for width in [320,390,768,1440]:
         a.set_viewport_size(dict(width=width,height=900))
         fits(a)
     a.set_viewport_size(dict(width=390,height=900))
     a.locator('dialog').evaluate('x=>x.scrollTop=0')
     a.screenshot(path='screenshots/weekly.png')
+    model.selection={'choice':0,'action':2}
     click(a,'调整本机提醒')
     choose(a)
     expect(a.locator('#remindAI')).to_contain_text('AI 参考')
@@ -84,7 +88,7 @@ def run(browser, java, model):
     click(a,'帮我找空档')
     choose(a)
     expect(a.locator('#options')).to_contain_text('AI 暂不可用')
-    assert len(model.calls)==4
+    assert len(model.calls)==5
     for _,headers,request in model.calls:
         assert not any(k in headers for k in ('Authorization','Cookie'))
         raw=request['messages'][1]['content']
@@ -123,7 +127,7 @@ def run(browser, java, model):
     }""")
     print('PASS: simulated clock grouped, once-only early and due reminders, overnight quiet suppression')
     assert not errors,errors
-    print('PASS: weekly history, timing, per-device reminders, local conflict avoidance, 3 AI selections, numeric-only opt-in, forbidden output fallback, no mutations, paired approval, four widths')
+    print('PASS: weekly history, timing, per-device reminders, local conflict avoidance, 4 AI selections, numeric-only opt-in, forbidden output fallback, no mutations, paired approval, four widths')
 
 
 if __name__=='__main__':

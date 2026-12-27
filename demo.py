@@ -46,7 +46,7 @@ async function request(op,d={}){
  render();return state;
 }
 """
-js=js[:js.index('async function request(')]+demo+js[js.index('function modelChoice('):]
+js=js[:js.index('async function request(')]+demo+js[js.index('function recipient('):]
 js=js[:js.index("\nrequest('status');")]+"\nrender();\n"+js[js.index("dlg.addEventListener('close'"):]
 js=js[:js.index('async function previewFile')]
 js=js.replace("function render(){","function render(){\n  $('#switch').textContent='切换到'+state.names[1-state.me];").replace("s.zone+' · '+s.clock+' 已同步 · 仅打开页面时提醒'","'演示时间固定 · 同一页面切换角色 · 不联网、不保存'").replace('图片功能已关闭，服务器缺少 Pillow 或图片编解码支持。仍可文字打卡。','离线演示仅支持文字，不会上传内容。').replace(":'已同步'",":'演示已更新'").replace('已发给伙伴','演示已提交，请切换角色确认')

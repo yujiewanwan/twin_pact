@@ -73,9 +73,10 @@ class DraftsTest {
     }
     @Test void numericOnly()throws Exception{
         output="{\"choice\":0,\"action\":2}";
-        for(String mode:new String[]{"week","schedule","remind"}){
+        for(String mode:new String[]{"week","schedule","remind","habit"}){
             String rows=switch(mode){
                 case "week" -> "[[4,3,1,3,2]]";
+                case "habit" -> "[[9,10,2,4]]";
                 case "schedule" -> "[[15,30,2]]";
                 default -> "[[3,-5,0]]";
             };
@@ -85,15 +86,24 @@ class DraftsTest {
             assertFalse(sent.toString().contains("PRIVATE_TEST"));
             assertFalse(sent.toString().contains("读故事"));
         }
-        assertEquals(3,calls.size());
+        assertEquals(4,calls.size());
     }
     @Test void rejectPrivateOrInvalidMetrics()throws Exception{
         var d=advice("week","[[4,3,1,3,2]]");
         assertThrows(Failure.class,()->drafts.advise(d.deepCopy().put("consent",false)));
         assertThrows(Failure.class,()->drafts.advise(d.deepCopy().put("target","changed")));
+        for(String raw:new String[]{"[[2,2,3,4]]","[[4,3,1,4]]","[[3,4,-1,3]]","[[1,3,2]]"})
+            assertThrows(Failure.class,()->drafts.advise(advice("habit",raw)));
         for(String raw:new String[]{"[]","[[1,2,3,1,0]]","[[4,3,1,3,\"name\"]]","[[4,3,true,3,0]]"})
             assertThrows(Failure.class,()->drafts.advise(advice("week",raw)));
         assertTrue(calls.isEmpty());
+    }
+    @Test void mixedRemindersNeedAdaptiveMode()throws Exception{
+        var d=advice("remind","[[10,20,10],[8,2,0]]");
+        output="{\"choice\":0,\"action\":0}";
+        assertEquals(502,assertThrows(Failure.class,()->drafts.advise(d)).status);
+        output="{\"choice\":0,\"action\":2}";
+        assertEquals(2,drafts.advise(d).get("action").asInt());
     }
     @Test void rejectInventedDecision()throws Exception{
         var d=advice("week","[[4,3,1,3,2]]");

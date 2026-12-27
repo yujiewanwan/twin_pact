@@ -103,6 +103,7 @@ final class Media {
     }
     static byte[] run(Path input,List<String> cmd)throws Exception{
         var builder=new ProcessBuilder(cmd).redirectError(ProcessBuilder.Redirect.DISCARD);
+        builder.environment().remove("OPENAI_API_KEY");
         if(input!=null)builder.redirectInput(input.toFile());
         var proc=builder.start();
         try{

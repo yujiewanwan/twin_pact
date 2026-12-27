@@ -195,7 +195,7 @@ final class Store {
             .put("day",now.toLocalDate().toString()).put("clock",now.toLocalTime().withSecond(0).withNano(0).toString())
             .put("images",true).put("clips",Media.enabled());
         room.set("model",drafts.target);
-        room.put("canAdvise",drafts.target!=null);
+        room.put("canAdvise",drafts.target!=null).put("missingModelKey",drafts.missingKey);
         return new Result(room,newToken);
     }
 }
