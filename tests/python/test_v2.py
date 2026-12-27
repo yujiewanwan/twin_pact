@@ -1,7 +1,6 @@
 from repo_paths import LEGACY
 import base64
 import datetime as dt
-import json
 import subprocess
 import tempfile
 from concurrent.futures import ThreadPoolExecutor

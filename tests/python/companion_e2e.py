@@ -1,6 +1,5 @@
 """Exercise two isolated synthetic accounts and the self-contained demo."""
 from repo_paths import LEGACY, TARGET
-from pathlib import Path
 import subprocess
 import sys
 import tempfile

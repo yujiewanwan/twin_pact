@@ -2,7 +2,6 @@
 from repo_paths import LEGACY
 import http.client
 import json
-from pathlib import Path
 import socket
 import subprocess
 import sys

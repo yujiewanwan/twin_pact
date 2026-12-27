@@ -2,7 +2,6 @@
 from repo_paths import screenshot
 from datetime import date, timedelta
 import json, sqlite3, tempfile
-from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
 from java_verify import Java
 from fake_model import fixture

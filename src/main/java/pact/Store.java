@@ -69,7 +69,7 @@ final class Store {
         try(var db=DriverManager.getConnection(url);var s=db.createStatement()){
             s.execute("PRAGMA secure_delete=ON");
             s.execute("PRAGMA busy_timeout=5000");
-            boolean write=!Set.of("status","calendar","suggest","advise","chat","transcribe","photo").contains(op);
+            boolean write=!Set.of("status","calendar","advise","chat","transcribe","photo").contains(op);
             byte[] payload=null;
             if(op.equals("done")&&(d.has("image")||d.has("clip"))){
                 String hash=digest(token);
@@ -190,7 +190,7 @@ final class Store {
                 }
                 return new Result(context,null);
             }
-            case "suggest","advise" -> {check(paired,409,"请先配对");return new Result(obj(),null);}
+            case "advise" -> {check(paired,409,"请先配对");return new Result(obj(),null);}
             case "photo","removePhoto" -> {
                 var result=Media.access(db,id,room,me,d,op.equals("removePhoto"));
                 if(result!=null)return new Result(result,null);

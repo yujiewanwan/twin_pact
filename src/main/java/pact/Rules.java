@@ -3,7 +3,6 @@ package pact;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.*;
 import java.time.*;
-import java.time.format.DateTimeFormatter;
 import java.util.*;
 
 final class Rules {

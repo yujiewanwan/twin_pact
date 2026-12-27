@@ -1,7 +1,6 @@
 """4.4 AI-only journey, two separate cookie jars, fake model and synthetic image."""
 from repo_paths import screenshot
 import tempfile,json,io
-from pathlib import Path
 from PIL import Image
 from playwright.sync_api import sync_playwright,expect
 from java_verify import Java
