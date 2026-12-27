@@ -1,51 +1,56 @@
-# Twin Pact v4.1.1 · Java 21 + Spring Boot + Spring AI
+# Twin Pact 4.4.1 · 聊天创建和调整双人约定
 
-本地双人约定应用。前端沿用 HTML、CSS、JavaScript。Java 服务直接提供网页和同源 `POST /api`。运行 JAR 无需 Python、Node 或模型服务。
+[Mac 隔离预览与 AI 配置](docs/MAC-4.4.1.md) · [设计依据](docs/DESIGN.md) · [离线验收脚本](verify-441.sh)
 
 ## 启动
 
-需要 Java 21，下载已构建的 JAR 后在单独的私有目录执行
+后端只运行 Java 21。用 JDK 21 与 Maven 构建一次，随后可以单独运行 JAR。已有新版依赖缓存时，在仓库根目录运行以下命令。首次构建如缺少缓存，允许访问 Maven Central 时将 `mvn -o package` 改为 `mvn package`。新目录用于隔离试用数据。
 
 ```sh
-java -jar twin-pact-4.1.1.jar
+mvn -o package && trial=$(mktemp -d) && java -jar target/twin-pact-4.4.1.jar \
+  --server.address=127.0.0.1 --server.port=8441 --pact.database="$trial/trial.sqlite" \
+  --pact.model.provider=local --pact.model.port=0
 ```
 
-从源码构建需要完整 JDK 21 与 Maven 3.9。首次构建会从 Maven Central 下载依赖。
+浏览器打开 http://127.0.0.1:8441/ 。本示例关闭 AI，只能体验无需模型的功能。创建约定需另按 Mac 指南配置。网页由 Spring Boot 提供，浏览器执行 JavaScript。启动 JAR 无需 Node、Python 或另一个网页服务。
+
+## 目录
+
+| 路径 | 用途 |
+| --- | --- |
+| [src/main/java/pact](src/main/java/pact) | Spring Boot 入口 TwinPact、业务、SQLite、Spring AI |
+| [src/main/resources](src/main/resources) | 应用配置和数据库结构。static 下的 HTML、CSS、JS 与插图打包到 JAR |
+| [src/test/java/pact](src/test/java/pact) | Maven 运行的 Java 测试 |
+| [tests](tests) | js 放浏览器计算逻辑测试，python 放假服务、接口、浏览器和迁移验证 |
+| [legacy/python](legacy/python) | 旧实现和演示，供迁移测试和历史参考 |
+| [docs](docs) | 使用指南、设计、历史说明和报告 |
+
+完整验收仍从根目录执行 `sh verify-441.sh`。它检查 JAR 中的资源与源码是否一致，生成的截图写到 `target/screenshots/`。旧版按钮与当前界面不同，历史浏览器脚本不属于正式验收。
+
+Java 21、Spring Boot 4.2.1、Spring AI 2.1.1、OpenAI SDK 5.12.1、SQLite JDBC 3.55.0.0 和同源网页。详见[升级说明](docs/dependencies.md)与[完整版本清单](docs/dependency-versions.csv)。请使用本版本 JAR，历史 Python 服务、单文件演示和旧验收脚本不支持新的创建协议。此前文档和截图仅作历史记录。启动参数和独立数据库示例见 Mac 说明。
+
+## 4.4.1 改期核对
+
+离线验收生成周三预览图 `target/screenshots/441-wednesday.png`。已有日程的一轮修改按整体核对。替换全部星期、移动其中一天、新增和排除分别核对，时间相对上一版计算。若日期有歧义、模型漏改或多改了字段，保留原稿和条款并追问。明确改动需要重新说全，上一轮待澄清的改动不会在下一轮偷偷生效。模型仍不可缺少。
+
+## 创建与改期
+
+- 配对后打开「＋ 新约定」或「商量调整」。用文字或语音转写描述目标，输入修改，按需追问。没有本地规则生成、表单创建或日期时间选择按钮。服务缺失或响应异常时会阻止生成，保留原输入，允许主动重试。
+- 新建与改期采用 chat-v2。Spring AI 生成结构化变更和澄清意图，程序检查字段、时间、时区、原话依据和身份，用固定文案显示问题与七日预览。ScheduleEdit 和 WeekdayEdit 用作校验，不能独立创建约定。输入与模型建议矛盾时会要求重试或澄清。中文校验覆盖有限，动作尽量用简短原文。复杂合句可分轮表达。
+- 默认一份每周重复的安排。时长可明确说“不设时长”。聊天中可约定奖励和未完成处理，默认鼓励、补做和协商。已有约定的奖励条款在改期时保留，不自动给模型。提醒、周报和习惯统计仍可独立工作。没有自动写入外部日历。
+- 文字和录音授权彼此独立。浏览器只允许明确的设备端中文识别，或在用户逐段同意后上传给配置的转写服务。语音录入与打卡音视频附件完全分开。实际条件、费用、数据边界和移动设备 HTTPS 要求见 Mac 说明。
+- 只在设备会话通过校验后接受该设备的完整预览编号。旧 suggest 接口停用，手工 propose 仅保留针对已生效约定的结束提议。确认接口不接受替换字段。服务器内存中最多保存 512 个预览快照，30 分钟后失效，过期项在后续写入时清理，重启后失效。快照包含草稿、约定条款及去重编号，不存原始对话或录音。浏览器关闭对话时清空聊天，不能撤回已发请求。预览确认只生成待同意提议。伙伴单独批准后才生效。手动打卡、共享和确认继续分开。
+- 启用官方模式只需现有配置，端点固定为 api.openai.com 的 /v1/chat/completions 和 /v1/audio/transcriptions。密钥只由 Java 进程读取。录音使用 gpt-4o-mini-transcribe。应用不把密钥给浏览器。仅自动化测试在明确启用 local-transcription 的情况下使用服务器本机假服务。
+
+## 离线构建与测试
+
+在已具备 JDK 21、Maven 依赖缓存、Node、Python 3.12、Playwright、Pillow 和 /usr/bin/chromium 的环境中执行。音视频验收还需已有 FFmpeg 和 ffprobe。Java 版图片运行不依赖 Pillow。精简 JDK 如缺少 ct.sym，可设置 MVN 指向已有的 Maven 包装脚本，附加 -Dmaven.compiler.release= -Dmaven.compiler.source=21 -Dmaven.compiler.target=21。
 
 ```sh
-mvn package
-java -jar target/twin-pact-4.1.1.jar
+sh verify-441.sh
 ```
 
-在电脑浏览器打开 http://127.0.0.1:8000/ 。用两个独立的浏览器配置文件模拟两个人。第一个人创建空间并生成伙伴码，第二个人填写伙伴码和不同的小名。给自己增加设备时用「我的设备」里的设备码，留空昵称。伙伴可从「今天」的空列表提议练琴，双方同意后可邀请听一段、计时或直接打卡。页面每 4 秒轮询，切回时同步。
-
-如在隔离的家庭局域网测试，可在启动命令末尾加 `--server.address=电脑的局域网IPv4地址`，所有设备访问该地址的 8000 端口。使用实际 IP 替换文字。主机必须保持运行。HTTP 未加密，仅用虚构数据，不要暴露到公网。
-
-## 4.1 · 排程、提醒、习惯和周报
-
-四项功能都可以关着模型使用。核心计算在浏览器的 [insights.js](insights.js)，输入来自当前空间的服务端快照，Java 继续校验所有写入。以下规则是本产品的默认选择，没有做儿童行为评估。
-
-| 入口 | 行为与限制 |
-|---|---|
-| 新约定或商量调整 → 帮我找空档 | 按执行人未来七天已生效的安排比较重叠，调整从次日算。读取标题中简单分钟数，缺省单次 15 分钟、重复 5 分钟。以原时间为中心前后 3 小时，每 15 分钟试一次，通常在 07:00 到 21:00，保留原有早晚边界。重复时段保持间隔、时间跨度和午休后的次数。优先靠近历史常用时刻与草稿时间。只做日历时段估算，不读取设备日历、未同意的任务或真实空闲情况。原时间已过也可保留为后续周期安排。选择仅更新表单，提交并经伙伴同意才生效。 |
-| 我的设备 → 我的提醒 | 默认准时，可设按习惯、提前 5/10 分钟、关闭或跨夜免打扰。按习惯模式取近 14 天同日打卡相对约定时刻的中位差，至少 3 条，晚 5 分钟提前 5 分钟，晚 15 分钟提前 10 分钟。样本不足或差值小则准时。补做不计入。时间戳只代表记录时间。提前提示后未完成仍有到点提醒。优先显示最新到期时段，同一批合并。专注计时或静音期间不弹出，结束后检查仍待处理的任务。 |
-| 足迹 → 我的周报 → 我的习惯 | 分项显示记录、补做、同期情况、打卡时刻和下一步建议。近期工作日与周末、上午与下午或晚上按约定时段比较，每组至少 3 个有安排的日期，显示差距最大的一组。观察结果不能证明因果。可以打开调整草稿或个人提醒设置。 |
-| 足迹 → 我的周报 → 本周 / 上周 | 打开时根据空间时区自动汇总，周一开始。展示个人完成次数、记录天数、鼓励、共同打卡天数和双方确认的陪伴。补做归原约定日，排除未来未完成时段，包含提前打卡。上周对比前一整周，本周对比上周同一星期和时间截点，按当前记录回算。周报是即时快照，重新打开可刷新，无后台投递和额外归档。 |
-
-个人弹窗偏好只保存在当前浏览器的 localStorage，按设备登录会话摘要隔离。每个标签页的当日去重标记使用 sessionStorage。存储受限时仅当前页面有效。不会修改约定、对方提醒或已导出的日历。页面关闭、断网、后台休眠时无法保证提醒。页面内推迟、伙伴提醒和任务数据仍经服务器同步。
-
-### 可选的模型建议
-
-在服务器端明确配置模型后，上述页面在有足够候选时会显示独立的 AI 选择入口。展开会看到接收方、字段含义和本次数字，点同意才发送。给伙伴排程只使用本地规则。模型建议有四种输入，每次只发一种，最多 12 行。
-
-- 排程使用距离草稿的分钟数、距离参考时刻的分钟数、每日次数。
-- 提醒使用样本数、打卡相对时间中位差、建议提前分钟数。
-- 习惯分析比较最近 14 天两组时段的完成数、计划数。两组各有至少三个安排日才可比较。模型选重点，界面按本地计数展示差异。
-- 周报使用分项统计，包含应记次数、完成次数、补做次数、记录天数和鼓励次数。
-
-Spring AI 从候选中选择一行和一种建议，服务端校验编号与枚举。浏览器将选择与本地事实、预设鼓励句组合成摘要。模型不能自由写入数字、评价孩子、调用操作或决定奖惩。不同于原有的自然语言草稿，这四个入口不向模型发送文字记录、昵称、标题、媒体或绝对日期。数字也可能敏感，请只用虚构资料测试。模型未启用、网络异常、越界或夹带字段时使用本地功能。AI 陪练和英语问答不在功能范围。
-
-[排程截图](screenshots/arrange.png) · [周报截图](screenshots/weekly.png) · [本版验收日志](verification-4.1.txt)
+以下 Python 文件都在 `tests/python/`。脚本不安装软件，使用 Maven 离线构建和临时数据库。edit_e2e.py 逐轮比对假模型收到的内容、模拟输出、后端、浏览器与伙伴状态，模拟模型故障、处理成功后响应丢失、双击和越权。可另放旧 JAR 至 target/twin-pact-4.4.0.jar，执行 `env -u OPENAI_API_KEY python3 tests/python/edit_e2e.py --before` 重现旧版异常。native_e2e.py 检验真实 JAR、浏览器、双人审批、假模型和发送范围。voice_e2e.py 用模拟浏览器语音接口和假音频验证授权及禁用分支。VoiceTest 在内存里拦截官方端点请求。java_verify.py 通过聊天创建虚构前置记录，再检查 HTTP 权限、媒体和同步。migration_check.py 在一次性数据库中检查历史数据重启与读取。旧 live_insights.py 涉及真实外部服务，不属于本轮验收，旧创建页的测试脚本仅适用于旧版本。
 
 ## Java 实现
 
@@ -54,60 +59,3 @@ Spring AI 从候选中选择一行和一种建议，服务端校验编号与枚�
 - [Rules.java](src/main/java/pact/Rules.java) 校验约定、双方确认、调整、打卡、补做、鼓励、陪伴和奖励。应用按空间时区计算。原有奖励与打卡保留。每个任务每天最多一份邀请。
 - [Media.java](src/main/java/pact/Media.java) 用 Java ImageIO 重绘 JPEG、PNG，并清除原始元数据。原图最多 3 MiB、1600 万像素、单边 8192，输出最长边 1440。HEIC 不直接支持。Java 版不需要 Pillow。可选音视频沿用本机 FFmpeg 和 ffprobe，缺少 fd、libx264、AAC 等能力会关闭上传。WAV、M4A、MP4 最长 30 秒、8 MiB，限支持的编码。转码期间使用本机临时文件，正常完成或失败后清理，异常断电可能有残留。所有附件须主动确认，仅配对双方登录设备可读，上传者可删。删除不影响打卡和奖励，不会撤回外部副本。
 - [Reminders.java](src/main/java/pact/Reminders.java) 生成七天 ICS 快照，不包含昵称或任务标题。系统导入、后台推送和手表未验收。没有自动识别或自动打卡。
-
-## Spring AI
-
-[Drafts.java](src/main/java/pact/Drafts.java) 使用 Spring AI 1.1.2。默认 provider 为 local，端口 0 禁用模型。仅保存密钥不会发起请求。规则和手填始终可用。
-
-### OpenAI 官方接口
-
-1. 在服务器运行环境安全绑定 `OPENAI_API_KEY`。在 Codex Cloud 使用个人 Network Secret 时，进入当前环境的设置，检查草稿里的同名个人密钥要求，关联 Personal Vault 中已有的条目，目标环境变量同名，允许域名仅 `api.openai.com`。保存并发布环境配置，确认运行该应用的实例已采用新版本。网络密钥可能仅向进程注入占位符，代理在匹配的 HTTPS 请求中替换它。不要打印变量、把值作为启动参数或写入代码。个人绑定不会自动传到下载 JAR 的另一台机器。
-2. 在含该变量的环境中重启 Java。使用下列命令明确选择官方模式。默认模型为 `gpt-4o-mini`，可用 `--pact.model.name` 指定支持 Chat Completions 和 max_tokens 的模型。真实服务可能收费，优先保持默认回环监听，确保所有能访问此服务的人都有权使用该额度。本应用没有独立费用限额或成人身份校验。
-
-```sh
-java -jar twin-pact-4.1.1.jar --pact.model.provider=openai
-```
-
-3. 打开「我的设备 → AI 助手」查看配置状态。未获得变量时自动保留手动路径。显示模型名只代表已配置，不能证明网络、额度或认证可用。配对后「新约定」中可看到接收方提示和单次同意按钮。不要发送真实儿童资料。离线 HTML 演示没有后端或模型能力。
-
-服务端仅在官方模式下读取环境变量，固定向 `https://api.openai.com/v1/chat/completions` 发起 POST。优先使用 HTTPS_PROXY 或 https_proxy 指定的 HTTP CONNECT 代理，禁止重定向，保留 TLS 校验。本机模型及浏览器不接收密钥。不会自动调用真实模型测试。模型请求仅发送当次一句话或确认过的数字矩阵、固定指令和模型参数，详见上文。
-
-### 本机兼容服务
-
-可信的免密本机服务沿用 `--pact.model.provider=local`、`--pact.model.port`、`--pact.model.name`。本机请求直连 127.0.0.1 的 /v1/chat/completions，不携带 OpenAI 凭据。切换提供方后重新打开草稿并核对接收方，旧接收方的同意不能用于新接收方。
-
-响应上限 32 KiB，默认连接和读取超时 5 秒，无自动重试。自然语言草稿只允许标题、日期、时间、间隔、截止时间。失败回到规则和手填。草稿不写库。发送、同意、打卡、复核、奖励与调整均由人操作。
-
-## 数据与升级
-
-默认在启动目录写入 `pact-java.sqlite`，可用 `--pact.database=/私有目录/副本.sqlite` 指定文件。数据库和附件未加密，未自动清除历史，需自行保护目录并定期备份。停止程序后再移动文件。不要把 SQLite 文件放入静态资源或提交到仓库。
-
-旧版默认库不会被自动打开。测试升级前先同步所有设备，停止旧版，备份数据库，再指定副本路径。两个服务不要同时写同一库。两版请求摘要序列化不同，跨版本重发未完成请求可能返回冲突，请先刷新核对。浏览器 Cookie 跟主机有关，切换主机需要有效设备重新授权。已用虚构数据测过旧版空间、登录、任务和文字打卡交接、重启后兑现奖励，未对真实历史库做操作。
-
-## 复验
-
-```sh
-mvn package
-node --test insights.test.js
-python openai_ui_check.py
-python insights_e2e.py
-python java_verify.py
-python migration_check.py
-```
-
-Node 仅用于本地计算测试。这些 Python 脚本仅在回归时需要 Python 3.12、Pillow、Playwright、/usr/bin/chromium 以及可选的 FFmpeg 和 ffprobe。java_verify.py 启动 Java JAR 并复用原 HTTP 和浏览器测试。migration_check.py 依次启动旧版和新版，仅操作临时合成库。上述常规模型测试只用内存拦截或回环假服务，官方模式浏览器测试以模拟状态验证可见提示。精简 Java 21 环境若保留 jdk.compiler 但缺少 ct.sym，本次用 `mvn -Dmaven.compiler.release= -Dmaven.compiler.source=21 -Dmaven.compiler.target=21 package`。标准 JDK 21 使用默认命令即可。
-
-[4.0 版 Java 验收输出](java-verification.txt) · [设计依据](DESIGN.md) · [页面与交互说明](POLISH.md) · [历史 Python 版说明](PYTHON-V3.md)
-
-旧版 Python 服务和 verify.py 留作对照，verification.txt 和 TESTING.md 属于旧版记录。现有截图为同一前端的旧版虚构数据示例，非真机实测。
-
-
-### 单独的真实验收（可能收费，常规回归不执行）
-
-[脱敏结果](live-insights-results.txt)。只有运行者已授权真实模型调用且环境已绑定密钥时才执行。脚本独立启动回环 Java 服务和临时库，浏览器使用虚构历史。每项请求最多 32 个输出 Token，不保留原始模型响应、密钥或请求头。不要在正常构建或 CI 中启用。
-
-```sh
-python live_insights.py --live habit week remind schedule
-```
-
-可只指定其中一项。模型输出有随机性。提醒使用浏览器模拟时钟核验前台提示，未测试系统级推送。不同任务的建议提前量不一致时，服务端拒绝统一提醒策略，界面保留手动调整。最新修复仅复测了受影响的提醒链路，其他三项已在修复前通过。

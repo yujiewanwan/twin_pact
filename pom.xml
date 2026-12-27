@@ -1,22 +1,53 @@
 <project xmlns="http://maven.apache.org/POM/4.0.0">
   <modelVersion>4.0.0</modelVersion>
   <parent>
-    <groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-parent</artifactId><version>3.5.10</version><relativePath/>
+    <groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-parent</artifactId><version>4.2.1</version><relativePath/>
   </parent>
-  <groupId>local.twinpact</groupId><artifactId>twin-pact</artifactId><version>4.1.1</version>
-  <properties><java.version>21</java.version></properties>
+  <groupId>local.twinpact</groupId><artifactId>twin-pact</artifactId><version>4.4.1</version>
+  <properties>
+    <java.version>21</java.version>
+    <logback.version>1.6.10</logback.version>
+    <jackson-bom.version>3.3.1</jackson-bom.version>
+    <jackson-2-bom.version>2.23.1</jackson-2-bom.version>
+    <kotlin.version>2.5.0</kotlin.version>
+    <jakarta-xml-bind.version>4.0.6</jakarta-xml-bind.version>
+    <awaitility.version>4.4.1</awaitility.version>
+    <mockito.version>5.25.0</mockito.version>
+    <xmlunit2.version>2.14.1</xmlunit2.version>
+    <maven-surefire-plugin.version>3.7.0</maven-surefire-plugin.version>
+  </properties>
+  <dependencyManagement>
+    <dependencies>
+      <dependency><groupId>org.antlr</groupId><artifactId>antlr4-runtime</artifactId><version>4.13.2</version></dependency>
+      <dependency><groupId>io.swagger.core.v3</groupId><artifactId>swagger-annotations-jakarta</artifactId><version>2.2.56</version></dependency>
+      <dependency><groupId>com.google.errorprone</groupId><artifactId>error_prone_annotations</artifactId><version>2.54.0</version></dependency>
+      <dependency><groupId>org.jetbrains</groupId><artifactId>annotations</artifactId><version>26.1.0</version></dependency>
+      <dependency><groupId>org.objenesis</groupId><artifactId>objenesis</artifactId><version>3.6</version></dependency>
+    </dependencies>
+  </dependencyManagement>
   <dependencies>
-    <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-web</artifactId></dependency>
-    <dependency><groupId>org.springframework.ai</groupId><artifactId>spring-ai-openai</artifactId><version>1.1.2</version></dependency>
-    <dependency><groupId>org.xerial</groupId><artifactId>sqlite-jdbc</artifactId><version>3.49.1.0</version></dependency>
+    <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-webmvc</artifactId></dependency>
+    <!-- Spring AI's packaged OpenAI adapter still expects SDK 4.x List-returning accessors.
+         Implement ChatModel with the SDK 5 types and our destination-restricted HTTP transport. -->
+    <dependency><groupId>org.springframework.ai</groupId><artifactId>spring-ai-model</artifactId><version>2.1.1</version></dependency>
+    <dependency><groupId>com.openai</groupId><artifactId>openai-java-core</artifactId><version>5.12.1</version></dependency>
+    <dependency><groupId>org.xerial</groupId><artifactId>sqlite-jdbc</artifactId><version>3.55.0.0</version></dependency>
     <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-test</artifactId><scope>test</scope></dependency>
   </dependencies>
   <build>
     <resources>
-      <resource><directory>src/main/resources</directory></resource>
-      <resource><directory>.</directory><targetPath>static</targetPath><includes>
-        <include>index.html</include><include>app.js</include><include>insights.js</include><include>style.css</include><include>valley.png</include>
-      </includes></resource>
+      <resource>
+        <directory>src/main/resources</directory>
+        <includes>
+          <include>application.properties</include>
+          <include>schema.sql</include>
+          <include>static/index.html</include>
+          <include>static/app.js</include>
+          <include>static/insights.js</include>
+          <include>static/style.css</include>
+          <include>static/valley.png</include>
+        </includes>
+      </resource>
     </resources>
     <plugins><plugin><groupId>org.springframework.boot</groupId><artifactId>spring-boot-maven-plugin</artifactId></plugin></plugins>
   </build>

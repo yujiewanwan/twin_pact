@@ -1,7 +1,7 @@
 package pact;
 
-import com.fasterxml.jackson.databind.*;
-import com.fasterxml.jackson.databind.node.*;
+import tools.jackson.databind.*;
+import tools.jackson.databind.node.*;
 import java.util.*;
 import java.io.*;
 import java.awt.image.BufferedImage;

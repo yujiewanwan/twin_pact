@@ -1,7 +1,7 @@
 package pact;
 
-import com.fasterxml.jackson.databind.*;
-import com.fasterxml.jackson.databind.node.*;
+import tools.jackson.databind.*;
+import tools.jackson.databind.node.*;
 import org.springframework.stereotype.Component;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ClassPathResource;
@@ -69,7 +69,7 @@ final class Store {
         try(var db=DriverManager.getConnection(url);var s=db.createStatement()){
             s.execute("PRAGMA secure_delete=ON");
             s.execute("PRAGMA busy_timeout=5000");
-            boolean write=!Set.of("status","calendar","suggest","advise","photo").contains(op);
+            boolean write=!Set.of("status","calendar","advise","chat","transcribe","photo").contains(op);
             byte[] payload=null;
             if(op.equals("done")&&(d.has("image")||d.has("clip"))){
                 String hash=digest(token);
@@ -96,7 +96,7 @@ final class Store {
         String ref=text(d,"requestId",32);
         valid(ref.matches("[0-9a-f]{32}"));
         var sorted=new TreeMap<String,JsonNode>();
-        d.fields().forEachRemaining(e->sorted.put(e.getKey(),e.getValue()));
+        d.properties().forEach(e->sorted.put(e.getKey(),e.getValue()));
         String hash=digest(obj().setAll(sorted).toString());
         int inserted=update(db,"INSERT OR IGNORE INTO receipts VALUES(?,?,?,?,?)",id,me,ref,hash,stamp);
         if(inserted==1)return false;
@@ -137,7 +137,7 @@ final class Store {
                     check(names.get(1).isNull(),409,"已配对");
                     String name=text(d,"name",12);
                     valid(!name.isBlank()&&!name.equals(names.get(0).asText()));
-                    names.set(1,TextNode.valueOf(name));me=1;
+                    names.set(1,StringNode.valueOf(name));me=1;
                 }
                 update(db,"DELETE FROM invites WHERE hash=?",key);
             }
@@ -170,7 +170,27 @@ final class Store {
                 update(db,"INSERT INTO invites VALUES(?,?,?,?)",digest(code),id,target,stamp+600);
             }
             case "calendar" -> {return new Result(Reminders.export(room,me,now),null);}
-            case "suggest","advise" -> {check(paired,409,"请先配对");return new Result(obj(),null);}
+            case "transcribe" -> {
+                check(paired,409,"请先配对");
+                check(d.has("scope"),401,"请重新连接");
+                return new Result(obj(),null);
+            }
+            case "chat" -> {
+                check(paired,409,"请先配对");
+                check(d.has("scope"),401,"请刷新后重试");
+                check(room.get("zone").equals(d.get("zone")),409,"时区已变化，请重新打开");
+                Conversation.authorizeShared(d,room,now.toLocalDate().toString());
+                var context=obj().put("me",me);
+                context.set("names",room.get("names"));
+                int base=number(d,"base",Integer.MAX_VALUE);
+                if(base!=0){
+                    var original=find(room,base);
+                    check(original.path("state").asText().equals("active")&&!original.has("stop"),409,"原约定已更新");
+                    context.set("original",original);
+                }
+                return new Result(context,null);
+            }
+            case "advise" -> {check(paired,409,"请先配对");return new Result(obj(),null);}
             case "photo","removePhoto" -> {
                 var result=Media.access(db,id,room,me,d,op.equals("removePhoto"));
                 if(result!=null)return new Result(result,null);
@@ -195,6 +215,11 @@ final class Store {
             .put("day",now.toLocalDate().toString()).put("clock",now.toLocalTime().withSecond(0).withNano(0).toString())
             .put("images",true).put("clips",Media.enabled());
         room.set("model",drafts.target);
+        if(drafts.voice()!=null)room.set("audioTarget",drafts.voice().target);
+        for(var task:room.withArray("tasks"))
+            if(task.path("state").asText().equals("active")&&!task.has("stop"))
+                ((ObjectNode)task).set("chatSeed",Previews.seed(task,me));
+        room.put("canChat",drafts.target!=null);
         room.put("canAdvise",drafts.target!=null).put("missingModelKey",drafts.missingKey);
         return new Result(room,newToken);
     }
