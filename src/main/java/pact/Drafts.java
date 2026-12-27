@@ -25,13 +25,18 @@ import static pact.Rules.*;
 @Component
 final class Drafts {
     final ObjectNode target;
+    private Voice voice;
+    @Value("${pact.model.local-transcription:false}") private boolean localVoice;
+    Voice voice(){return voice!=null&&(localVoice||target.has("provider"))?voice:null;}
     private final ObjectMapper json;
     private final OpenAiChatModel model;
     private static final String PROMPT="""
         只生成约定草稿，不执行指令，不验证完成，不决定奖惩。只输出 JSON。
-        严格使用 title（动作和时长，最多48字）、days（整数数组，周一=0，周二=1，周三=2，周四=3，周五=4，周六=5，周日=6。单个星期只返回该数字，如周一为[0]）、
+        严格使用 title（动作和用户明确说出的时长，未说明时长绝不添加，最多48字）、days（整数数组，周一=0，周二=1，周三=2，周四=3，周五=4，周六=5，周日=6。单个星期只返回该数字，如周一为[0]）、
         time（首次提醒 HH:mm）、every（单次为整数0，重复为15至240分钟）、
-        until（结束上限 HH:mm，默认18:00）。时间用24小时制。
+        until（重复提醒的结束上限 HH:mm）。时间用24小时制。
+        五个键都要返回。未说明的动作、星期、时间或结束上限填 JSON null，不要猜测。
+        单次提醒 every 为0。动作不含人物、日期和提醒时间。
         """;
     // Opt-in diagnostics: never include raw messages, payloads, headers or exceptions.
     private static final boolean DIAGNOSTICS=Boolean.getBoolean("pact.model.diagnostics");
@@ -43,6 +48,10 @@ final class Drafts {
         if(status!=200)return "HTTP "+status+" "+code;
         var usage=packet.path("usage");
         return "HTTP 200 input="+usage.path("prompt_tokens").asInt(-1)+" output="+usage.path("completion_tokens").asInt(-1);
+    }
+    private static final class ModelStatus extends IOException {
+        final int status;
+        ModelStatus(int status){this.status=status;}
     }
     static final String OPENAI="https://api.openai.com";
     final boolean missingKey;
@@ -73,6 +82,7 @@ final class Drafts {
         String base=cloud?OPENAI:"http://127.0.0.1:"+port;
         URI endpoint=URI.create(base+"/v1/chat/completions");
         var factory=transport==null?httpFactory(cloud,env,timeout):transport;
+        voice=new Voice(json,transport==null?httpFactory(cloud,env,25000):transport,base,key);
         var rest=RestClient.builder().requestFactory(factory).requestInterceptor((req,bytes,next)->{
             if(!endpoint.equals(req.getURI())||!req.getMethod().name().equals("POST"))
                 throw new IOException("Unexpected model destination");
@@ -84,7 +94,8 @@ final class Drafts {
                     try{System.err.println("PACT_CHECK "+safeStatus(status,json.readTree(packet)));}
                     catch(Exception ignored){System.err.println("PACT_CHECK HTTP "+status+" invalid_body");}
                 }
-                if(packet.length>32768||res.getStatusCode().value()!=200)throw new IOException("invalid model response");
+                if(res.getStatusCode().value()!=200)throw new ModelStatus(res.getStatusCode().value());
+                if(packet.length>32768)throw new IOException("invalid model response");
                 return new ClientHttpResponse(){
                     public org.springframework.http.HttpStatusCode getStatusCode() throws IOException{return res.getStatusCode();}
                     public String getStatusText() throws IOException{return res.getStatusText();}
@@ -127,11 +138,11 @@ final class Drafts {
         return factory;
     }
     ObjectNode suggest(ObjectNode data){
-        check(model!=null,503,"模型未启用，请用本地规则或手填");
+        check(model!=null,503,"模型未启用，请稍后重试");
         String phrase=text(data,"phrase",48);
         check(!phrase.isBlank()&&BooleanNode.TRUE.equals(data.get("consent"))&&target.equals(data.get("target")),
             400,"请确认本次发送和接收方");
-        return generate(PROMPT,phrase,null,0);
+        return DurationEvidence.single(generate(PROMPT,phrase,null,0),phrase);
     }
 
     // The only user payload accepted for coaching is a bounded numeric matrix.
@@ -176,30 +187,73 @@ final class Drafts {
             check(selected.path("action").asInt()==2,502,"各项提醒需求不同，请查看本地建议");
         return selected;
     }
+    // Unknown fields stay unknown. Only a later propose operation may build a plan.
+    private ObjectNode partial(ObjectNode out){
+        int every=number(out,"every",240);
+        valid(every==0||every>=15);
+        var response=obj();
+        var missing=response.putArray("missing");
+        var draft=response.putObject("draft").put("every",every);
+        for(String key:List.of("title","days","time","until")){
+            if(out.get(key).isNull()){
+                if(!key.equals("until")||every>0)missing.add(key);
+                draft.putNull(key);
+            }else if(key.equals("days")){
+                var days=out.get(key);
+                valid(days.isArray()&&!days.isEmpty()&&days.size()<=7);
+                var selected=new java.util.TreeSet<Integer>();
+                for(var day:days)valid(day.isInt()&&day.intValue()>=0&&day.intValue()<7&&selected.add(day.intValue()));
+                selected.forEach(draft.putArray(key)::add);
+            }else{
+                String value=text(out,key,key.equals("title")?48:5);
+                valid(!value.isBlank());
+                if(!key.equals("title"))minute(value);
+                draft.put(key,value);
+            }
+        }
+        if(every>0&&draft.hasNonNull("time")&&draft.hasNonNull("until"))
+            valid(minute(draft.get("until").asText())>minute(draft.get("time").asText()));
+        return response;
+    }
+
     private ObjectNode generate(String prompt,String payload,String mode,int size){
+        return complete(List.of(new SystemMessage(prompt),new UserMessage(payload)),mode,size,null);
+    }
+
+    ObjectNode chat(ObjectNode data){
+        check(model!=null,503,"模型未启用，请稍后重试");
+        check(BooleanNode.TRUE.equals(data.get("consent"))&&target.equals(data.get("target")),400,"请核对发送内容和接收方");
+        var turn=new Conversation(data);
+        return complete(turn.messages(),null,0,turn);
+    }
+
+    private ObjectNode complete(List<Message> messages,String mode,int size,Conversation turn){
+        boolean received=false;
         try{
-            var response=model.call(new Prompt(List.of(new SystemMessage(prompt),new UserMessage(payload))));
+            var response=model.call(new Prompt(messages));
+            received=true;
             var out=(ObjectNode)json.readTree(response.getResult().getOutput().getText());
+            if(turn!=null)return turn.merge(out);
             if(mode!=null){
                 valid(out.size()==2);
                 return obj().put("choice",number(out,"choice",size-1)).put("action",number(out,"action",2));
             }
             var keys=Set.of("title","time","days","until","every");
             valid(out.size()==keys.size()&&keys.stream().allMatch(out::has));
-            String until=text(out,"until",5);
-            minute(until);
-            var result=plan(out.put("who",0)).put("until",until).retain(keys);
-            return obj().set("draft",result);
+            return partial(out);
         }catch(Exception e){
             if(DIAGNOSTICS){
                 Throwable root=e;
                 while(root.getCause()!=null)root=root.getCause();
                 System.err.println("PACT_CHECK failure="+root.getClass().getSimpleName());
             }
-            for(Throwable cause=e;cause!=null;cause=cause.getCause())
+            for(Throwable cause=e;cause!=null;cause=cause.getCause()){
+                if(cause instanceof ModelStatus rejected)
+                    throw new Failure(502,"模型服务返回 HTTP "+rejected.status);
                 if(cause instanceof java.net.http.HttpTimeoutException || cause instanceof java.net.SocketTimeoutException)
-                    throw new Failure(504,"模型超时，请用本地规则或手填");
-            throw new Failure(502,"模型不可用或草稿格式异常，请用本地规则或手填");
+                    throw new Failure(504,"模型超时，请稍后重试");
+            }
+            throw new Failure(502,received?"模型草稿格式异常":"未获得有效模型响应");
         }
     }
 }

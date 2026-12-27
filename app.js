@@ -31,8 +31,8 @@ function syncStatus(text){
   $('#sync').hidden=!text;
   $('#syncText').textContent=text;
 }
-async function request(op, fields={}){
-  const status=op==='status', auxiliary=['photo','suggest','advise','calendar'].includes(op);
+async function request(op, fields={}, onFailure=null){
+  const status=op==='status', auxiliary=['photo','suggest','advise','calendar','chat','transcribe'].includes(op);
   const write=!status&&!auxiliary;
   if(status&&(polling||writing))return null;
   if(write&&writing){tell('正在保存上一项，请稍候');return null}
@@ -41,7 +41,7 @@ async function request(op, fields={}){
   const batch=generation;
   const scope=state?.scope;
   const controller=new AbortController();
-  const timeout=setTimeout(()=>controller.abort(),fields.clip?45000:15000);
+  const timeout=setTimeout(()=>controller.abort(),fields.clip?45000:op==="transcribe"?32000:15000);
   try{
     const res=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({...fields,op,scope:status?undefined:scope}),signal:controller.signal});
@@ -63,8 +63,9 @@ async function request(op, fields={}){
     return next;
   }catch(e){
     if(status&&batch!==generation)return null;
-    const msg=e.name==='Error'?e.message:'连接中断，请检查网络并重试';
-    if(!status||$('#sync').hidden)tell(msg);
+    const msg=e.name==='AbortError'?'本机等待超时':e.name==='Error'?e.message:'连接中断，请检查网络并重试';
+    if(onFailure)onFailure(msg);
+    else if(op!=='chat'&&(!status||$('#sync').hidden))tell(msg);
     if(!auxiliary){
       syncStatus('同步未确认，正在重连');
       $('#foot').textContent='请检查网络或重试';
@@ -110,37 +111,6 @@ function modelChoice(el,mode,metrics,meaning,apply){
     apply(res,out);
   };
 }
-function showOptions(f,t,review){
-  const root=$('#options');
-  const d={who:+f.who.value,title:f.title.value.trim(),base:t?.id,time:f.time.value,
-    until:f.until.value,every:+f.every.value,lunch:f.lunch.checked,
-    days:[...f.day].filter(x=>x.checked).map(x=>+x.value)};
-  const result=Insights.schedule(state,d,times);
-  if(!result){root.textContent='请先检查日期、时间、午休和间隔。';return}
-  const {options,original,duration,pattern,start}=result;
-  const label=o=>o.time+(d.every?' – '+o.until:'');
-  root.innerHTML=`<small>本地排程 · 从 ${start} 起七天，按每次 ${duration} 分钟估算，以原时间为中心搜索前后三小时。只看执行人已同意的约定，不读取外部日历。</small>
-    <p>${original.clashes?'原计划有 '+original.clashes+' 个时段重叠。':'原计划没有重叠。'}
-    ${pattern?.n>=3?'近 14 天常在 '+Insights.time(pattern.typical)+' 打卡。':''}</p>
-    <div class="row">${options.map((o,i)=>`<button type="button" data-slot="${i}" class="${i?'':'soft'}">${i?'':'建议 '}${label(o)}</button>`).join('')||'附近三小时没有合适的空档，请换时间或日期。'}</div>
-    <small>选一个时间只会更新草稿，今天已过的时段也可能列出。</small><div class="assistant"></div>`;
-  for(const btn of root.querySelectorAll('[data-slot]'))btn.onclick=()=>{
-    const choice=options[+btn.dataset.slot];
-    const latest=Insights.schedule(state,d,times);
-    if(!latest?.options.some(x=>x.time===choice.time)){showOptions(f,t,review);return}
-    f.time.value=choice.time;
-    if(d.every)f.until.value=choice.until;
-    delete $('#plan').dataset.requestId;
-    review();
-    root.textContent='草稿已改为 '+label(choice)+'，请核对后发给伙伴。';
-  };
-  if(d.who===state.me&&options.length>1)
-    modelChoice(root.querySelector('.assistant'),'schedule',options.map(x=>[x.distance,x.habitGap,x.count]),
-      '偏离原计划分钟数、偏离参考时间分钟数、每日次数',({choice,action},out)=>{
-        out.textContent='AI 建议选 '+label(options[choice])+'。'+['试着保持熟悉的节奏。','开始前留一点准备时间。','先从一个小步骤开始。'][action]+' 请点上方时间自行选择。';
-      });
-}
-
 let reminderScope='',prefs,shown=new Set();
 function preferences(){
   const key=state.scope||'demo'+state.me;
@@ -243,8 +213,7 @@ function weekly(previous=false){
     const t=state.tasks.find(x=>x.id===+btn.dataset.review&&!x.stop);
     if(!t)return tell('安排有更新，请重新打开周报');
     editor(t);
-    $('#arrange').click();
-    $('#arrange').scrollIntoView({block:'center'});
+
   };
   const rows=r.rows.slice(0,12);
   const habits=r.rows.map(({t})=>({t,parts:Insights.patterns(state,t,times)}))
@@ -422,6 +391,7 @@ function daily(t,day){
   const actions=a=>button(past?'补做完成':'我完成了','done',t,day,a,'primary')+button(state.images?'文字 / 图片':'写一句','note',t,day,a)+(state.clips?button('短片 / 语音','clip',t,day,a):'');
   const extra=due.filter(a=>a!==next);
   return `<article class="task ${due.length&&!past&&mine&&!paused?'now':''}">
+    <small>${esc(state.names[t.who])} · ${t.days.length===7?"每天":"周"+t.days.map(d=>week[d]).join("、")} ${t.time}${t.every?" 起，每 "+t.every+" 分钟":""}</small>
     <div class="taskHead">${symbol(t.title)}<h3>${esc(t.title)}</h3>
     <span class="badge ${left.length?'':'good'}">${!left.length?'✓ 全部完成':past?'昨天 · 可补做':paused?'提醒已推迟':due.length?'该做啦 · '+next:next+' 提醒'}</span></div>
     ${all.length>1?`<div class="meter"><div class="segments" role="progressbar" aria-label="完成进度" aria-valuenow="${done.length}" aria-valuemin="0" aria-valuemax="${all.length}">${all.map(a=>`<i title="${a}" class="${left.includes(a)?'':'filled'}"></i>`).join('')}</div><small>${done.length} / ${all.length} 次</small></div>`:''}
@@ -446,13 +416,13 @@ function planCard(t){
   const mine=t.author===state.me;
   const pending=t.state==='pending';
   const orig=state.tasks.find(p=>p.id===t.base);
-  return `<article><small>${esc(state.names[t.author])} 提出 · ${esc(state.names[t.who])} 执行</small>
+  return `<article><small>${esc(state.names[t.author])} 提出 · ${esc(state.names[t.who])} 执行 · <b>${pending?(mine?"等对方确认":"请你确认"):t.stop?"即将结束":t.start>state.day?"待开始":"已生效"}</b></small>
     <h3>${pending&&orig?(t.retire?'明天起结束 ':'明天起调整「'+esc(orig.title)+'」为 '):''}${esc(t.title)}</h3>
     ${pending&&orig&&!t.retire?`<details class="before" open><summary>原来的安排</summary>
       <small>周${orig.days.map(d=>week[d]).join('、')} · ${orig.time}${orig.every?' 至 '+orig.until+' 每 '+orig.every+' 分钟'+(orig.lunch?'（午休除外）':''):''}<br>
-      ${orig.weekly?'每周 '+orig.weekly+' 天':'当天完成'} · ${esc(orig.reward)||'互相鼓励'} · ${esc(orig.missed)}</small></details><strong>新安排</strong>`:''}
+      ${orig.weekly?'每周 '+orig.weekly+' 天':'当天完成'} · ${esc(orig.reward)||'系统默认 · 互相鼓励'} · ${orig.missedDefault?'系统默认 · ':''}${esc(orig.missed)}</small></details><strong>新安排</strong>`:''}
     <p>${t.days.length===7?'每天':'周'+t.days.map(d=>week[d]).join('、')} · ${t.time}${t.every?' 到 '+t.until+'，每 '+t.every+' 分钟'+(t.lunch?'，12–13 点休息':''):''}</p>
-    <small>本人打卡，伙伴可确认<br>${t.weekly?'每周完成 '+t.weekly+' 天':'当天全做完后'} · ${esc(t.reward)||'互相鼓励'}<br>没做完 · ${esc(t.missed)}</small>
+    <small>${esc(state.zone)} · 本人打卡，伙伴可确认<br>${t.weekly?'每周完成 '+t.weekly+' 天':'当天全做完后'} · ${esc(t.reward)||'系统默认 · 互相鼓励，不设额外奖励'}<br>没做完 · ${t.missedDefault?'系统默认 · ':''}${esc(t.missed)}</small>
     <div class="row">${pending?(mine?'等伙伴同意':button('同意','accept',t,'','','primary'))+button(mine?'撤回':'先不接受','decline',t):
       t.stop?'今天结束':t.start>state.day?'明天开始':button('商量调整','edit',t)+button('提议结束','retire',t)}</div></article>`;
 }
@@ -537,6 +507,9 @@ function render(){
       html='<article class="row"><button class="primary" id="pair">邀请伙伴</button> 伙伴在另一台设备或独立浏览器里输入连接码。</article>';
     }else{
       const pending=s.tasks.filter(t=>t.state==='pending');
+      const incoming=pending.filter(t=>t.author!==s.me).length;
+      const outgoing=pending.length-incoming;
+      const inboxLabel=[incoming&&('请你确认 '+incoming+' 份'),outgoing&&('等伙伴同意 '+outgoing+' 份')].filter(Boolean).join(' · ');
       const active=s.tasks.filter(t=>t.state==='active'&&!(t.stop<=s.day));
       const due=[];
       for(const t of active.filter(t=>t.who===s.me)){
@@ -555,7 +528,7 @@ function render(){
       if(tab==='plans')html=`<div class="grid"><section><h2>等确认</h2>${pending.map(planCard).join('')||'没有待确认的约定'}</section>
         <section><h2>已同意</h2>${active.map(planCard).join('')||'从一个小约定开始吧'}</section></div>`;
       else if(tab==='past')html=history();
-      else html=active.map(inbox).join('')+(pending.length?'<button class="soft" data-tab="plans">有 '+pending.length+' 份约定等确认 →</button>':'')+
+      else html=active.map(inbox).join('')+(pending.length?'<button class="soft" data-tab="plans">'+inboxLabel+' →</button>':'')+
         '<div class="grid">'+[s.me,1-s.me].map(i=>{
           const tasks=active.filter(t=>t.who===i);
           const past=s.tasks.filter(t=>t.who===i).map(t=>daily(t,dayOffset(s.day,-1))).join('');
@@ -565,7 +538,7 @@ function render(){
               <h2>${i===s.me?'我的任务':esc(s.names[i])+'的任务'}</h2>
               <small>${progress.all?'已完成 '+progress.done+' / '+progress.all+' 项':'今天休息'}</small>
             </div>
-            ${tasks.map(t=>daily(t,s.day)).join('')||`<article>今天还没有任务<div class="row"><button class="soft" data-start="${i}">${i===s.me?'给自己':'给伙伴'}提个约定 →</button></div></article>`}
+            ${tasks.map(t=>daily(t,s.day)).join('')||`<article>今天还没有任务<div class="row"><button class="soft" data-start="${i}">聊个新约定 →</button></div></article>`}
             ${past?'<h3>昨天没做完的</h3>'+past:''}</section>`;
         }).join('')+'</div>';
     }
@@ -596,124 +569,337 @@ function render(){
     tick();
   }
 }
-function draft(raw){
-  const text=raw.normalize('NFKC').replace(/半小时/g,'30分钟')
-    .replace(/[一二两三四五六七八九十]+(?=点|小时|分钟)/g,v=>{
-      const n=x=>'零一二三四五六七八九'.indexOf(x.replace('两','二'));
-      const [a,b]=v.split('十');
-      return v.includes('十')?(a?n(a):1)*10+(b?n(b):0):n(v);
-    });
-  const matches=[...text.matchAll(/(下午|晚上|上午|早上)?\s*(\d{1,2})(?:点(半)?|:(\d\d))/g)];
-  const [match,end]=matches;
-  function parsed(m){
-    const hour=Number(m[2])+(Number(m[2])<12&&/下午|晚上/.test(m[1])?12:0);
-    return clock(hour*60+(m[3]?30:Number(m[4]||0)));
+// Only explicitly local Web Speech is permitted. MediaRecorder is a separate,
+// per-clip, opt-in workflow and never submits a chat message.
+function bindVoice(root,input,lock){
+  const $=sel=>root.querySelector(sel);
+  const mic=$('#mic'),record=$('#record'),stop=$('#stopVoice'),note=$('#voiceStatus');
+  const consent=$('#audioConsent'),upload=$('#transcribe'),audio=$('#listen');
+  const target=state.audioTarget, scope=state.scope;
+  const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
+  const localCap=window.isSecureContext&&Recognition&&'processLocally' in Recognition.prototype&&typeof Recognition.available==='function';
+  const type=window.isSecureContext&&navigator.mediaDevices?.getUserMedia&&window.MediaRecorder&&
+    ['audio/mp4','audio/webm;codecs=opus','audio/webm'].find(t=>MediaRecorder.isTypeSupported?.(t));
+  let session=null,blob=null,url='',busy=false;
+  const alive=()=>root.isConnected&&dlg.open&&scope===state.scope;
+  function status(msg){note.textContent=msg}
+  function update(){
+    mic.disabled=record.disabled=!!session||busy||!!blob;
+    stop.hidden=!session;
+    $('#clipReview').hidden=!blob;
+    consent.disabled=busy;
+    upload.disabled=!consent.checked||busy;
+    $('#discardVoice').disabled=busy;
+    lock(!!session||busy||!!blob);
   }
-  const repeat=text.match(/每(?:隔)?\s*(\d+)\s*(分钟|小时)/);
-  const every=repeat?Number(repeat[1])*(repeat[2]==='小时'?60:1):0;
-  const exercise=/走|站|活动/.test(text);
-  const time=match?parsed(match):exercise||every?'09:00':'19:00';
-  const lunch=/午休|中午休息/.test(text);
-  const title=text.replace(/工作日|每天|周末|每周[一二三四五六日、]+|午休|中午休息/g,'')
-    .replace(match?.[0]||'','').replace(end?.[0]||'','').replace(repeat?.[0]||'','')
-    .replace(/^(请|提醒|让|我想|我要|我|伙伴|对方|爸爸|女儿|到|至|，|、|,|\s)+/,'').replace(/[，,、]+$/,'');
-  const days=/工作日/.test(text)?[0,1,2,3,4]:/周末/.test(text)?[5,6]:[...week].map((w,i)=>text.match(/每周([一二三四五六日、]+)/)?.[1].includes(w)?i:-1).filter(i=>i>=0);
-  return {title:title||raw,time,every,lunch,days:days.length?days:[0,1,2,3,4,5,6],until:end?parsed(end):'18:00'};
+  function cleanup(){
+    const old=session;
+    session=null;
+    clearTimeout(old?.timer);
+    old?.stream?.getTracks().forEach(t=>t.stop());
+    try{old?.recognition?.abort()}catch{}
+    try{if(old?.recorder?.state==='recording')old.recorder.stop()}catch{}
+    consent.checked=false;
+    blob=null;
+    if(url){audio.removeAttribute('src');URL.revokeObjectURL(url);url=''}
+    if(alive())update();
+  }
+  function showText(text){
+    const joined=(input.value+' '+text).trim();
+    if(!text.trim()||joined.length>120)return status('没有有效短句或内容过长，请分段说。');
+    input.value=joined;
+    input.dispatchEvent(new Event('input'));
+    status('转写已放进输入框。请检查并修改，尚未发给聊天模型。');
+    input.focus();
+  }
+  if(!window.isSecureContext){
+    $('#localSpeechInfo').textContent='当前页面不是安全上下文。iPhone 或 iPad 用普通局域网 HTTP 访问 Mac 时无法使用麦克风。移动设备需受信任的 HTTPS，Mac 本机可用环回地址。仍可打字。';
+    return;
+  }
+  mic.hidden=!localCap;
+  $('#localSpeechInfo').textContent=localCap?'设备端中文识别由浏览器处理，仅在已具备离线中文能力时启动。应用不上传音频。':
+    '此浏览器无法确认设备端中文识别，已停用。';
+  record.hidden=!type||!target;
+  $('#recordInfo').textContent=!type?'此环境不支持安全录音，仍可打字。':!target?'服务器未启用录音转写。':
+    '转写接收方：'+(target.url.startsWith('https://api.openai.com/')?'OpenAI 官方 API（可能计费）':'本机测试服务')+' · '+target.model+'。录音先留在浏览器，可试听或丢弃。上传后，应用服务器仅转发本段音频、格式、语言和模型参数，不保存录音文件。可能暴露私人谈话，接收方可能留存。请勿录入儿童或他人的私人信息。';
+  mic.onclick=async()=>{
+    const s=session={};
+    update();status('正在检查设备端中文支持…');
+    try{
+      const supported=await Recognition.available({langs:['zh-CN'],processLocally:true});
+      if(session!==s||!alive())return;
+      if(supported!=='available'){cleanup();return status('设备没有可用的离线中文识别，未开始录音。')}
+      const r=s.recognition=new Recognition();
+      r.processLocally=true;
+      if(r.processLocally!==true)throw Error();
+      r.lang='zh-CN';r.continuous=true;r.interimResults=false;
+      r.onstart=()=>{if(session===s)status('正在设备端识别，请说话。')};
+      r.onresult=e=>{
+        if(session!==s)return;
+        s.text=Array.from(e.results).filter(x=>x.isFinal).map(x=>x[0].transcript).join('');
+        status('识别中 · '+s.text);
+      };
+      r.onerror=e=>{
+        if(session!==s)return;
+        cleanup();status(e.error==='not-allowed'?'麦克风权限被拒绝，可继续打字。':'设备端识别失败，可继续打字。');
+      };
+      r.onend=()=>{
+        if(session!==s||!alive())return;
+        s.recognition=null;cleanup();showText(s.text||'');
+      };
+      r.start();s.timer=setTimeout(()=>stop.click(),30000);
+    }catch{if(session===s){cleanup();status('设备端识别不可用，请检查麦克风权限或继续打字。')}}
+  };
+  record.onclick=async()=>{
+    const s=session={};
+    update();status('等待麦克风权限…');
+    try{
+      const stream=await navigator.mediaDevices.getUserMedia({audio:true,video:false});
+      if(!alive()||session!==s){stream.getTracks().forEach(t=>t.stop());return}
+      s.stream=stream;
+      const rec=s.recorder=new MediaRecorder(stream,{mimeType:type});
+      const chunks=[];
+      rec.ondataavailable=e=>{if(session===s&&e.data.size)chunks.push(e.data)};
+      rec.onerror=()=>{if(session===s){cleanup();status('录音失败，请继续打字。')}};
+      rec.onstop=()=>{
+        if(session!==s||!alive())return;
+        const clip=new Blob(chunks,{type});
+        cleanup();
+        if(!clip.size||clip.size>3145728)return status('录音为空或超过 3 MiB，请缩短。');
+        blob=clip;audio.src=url=URL.createObjectURL(blob);
+        status('已停止，尚未上传。请先试听。');update();
+      };
+      rec.start();s.timer=setTimeout(()=>stop.click(),30000);
+      status('录音中 · 最长 30 秒，可随时停止。');
+    }catch(e){
+      if(session!==s)return;
+      cleanup();status(e.name==='NotAllowedError'?'麦克风权限被拒绝，可继续打字。':'无法使用麦克风，可继续打字。');
+    }
+  };
+  stop.onclick=()=>{
+    if(!session)return;
+    clearTimeout(session.timer);
+    try{
+      if(session.recognition)session.recognition.stop();
+      else if(session.recorder){
+        if(session.recorder.state==='recording')session.recorder.stop();
+        session?.stream.getTracks().forEach(t=>t.stop());
+      }else{cleanup();status('已取消')}
+    }catch{cleanup();status('已停止')}
+  };
+  consent.onchange=update;
+  $('#discardVoice').onclick=()=>{cleanup();status('本段已丢弃')};
+  upload.onclick=async()=>{
+    if(busy||!consent.checked||!blob||!alive())return;
+    if(JSON.stringify(target)!==JSON.stringify(state.audioTarget)){cleanup();return status('接收方已变，请重新打开')}
+    busy=true;consent.checked=false;update();status('仅上传这一段进行转写…');
+    try{
+      const data=await new Promise((resolve,reject)=>{
+        const reader=new FileReader();
+        reader.onload=()=>resolve(reader.result.split(',')[1]);
+        reader.onerror=reject;reader.readAsDataURL(blob);
+      });
+      if(!alive()||!blob)return;
+      const res=await request('transcribe',{audio:data,format:type.startsWith('audio/mp4')?'mp4':'webm',
+        audioConsent:true,audioTarget:target},()=>{});
+      if(!alive())return;
+      busy=false;cleanup();
+      if(res?.text)showText(res.text);
+      else status('转写未成功，本段已清除。可重新录音或打字。');
+    }catch{busy=false;cleanup();status('未能处理录音，请重试。')}
+  };
+  const hide=()=>{if(document.hidden&&session){cleanup();status('页面已离开，录音已取消。')}};
+  document.addEventListener('visibilitychange',hide);
+  dlg.addEventListener('close',()=>{cleanup();document.removeEventListener('visibilitychange',hide)},{once:true});
 }
 function editor(t){
-  const me=state.me;
-  const d=t||{who:me,title:'',time:'19:00',days:[0,1,2,3,4,5,6]};
-  modal(`<h2>${t?'商量调整':'新的约定'}</h2>
-    <form id="plan"><input type="hidden" name="base" value="${t?.id||0}">
-    <div class="box"><small>本地助手 · 默认规则解析。可跳过，直接填写。</small>
-    <input id="phrase" aria-label="一句话安排" maxlength="48" placeholder="例如 每天晚上7点读英语15分钟">
-    <div class="row"><button type="button" id="parse" class="soft">用本地规则</button><button type="button" id="walk">工作日走一走</button><button type="button" data-example="每天晚上6点半练琴20分钟">练琴</button><button type="button" data-example="工作日晚上7点读英语15分钟">读英语</button><button type="button" id="ai" hidden>同意发送这句话，请模型起草</button></div><small id="availability"></small>
-    <small id="hint"></small></div>
-    <label>谁来做<select name="who" ${t?'disabled':''}>${[me,1-me].map(i=>`<option value="${i}" ${i===d.who?'selected':''}>${esc(state.names[i])}${i===me?'（我）':''}</option>`).join('')}</select></label>
-    <label>做什么<input required maxlength="48" name="title" value="${esc(d.title)}" placeholder="练琴 20 分钟"></label>
-    每周哪几天<div class="days">${[...week].map((w,i)=>`<label><input type="checkbox" name="day" value="${i}" ${d.days.includes(i)?'checked':''}><span>${w}</span></label>`).join('')}</div>
-    <div class="row"><label>提醒时间<input required name="time" type="time" value="${d.time}"></label>
-    <label>间隔（分钟）<input name="every" type="number" min="0" max="240" required value="${d.every||0}"></label></div>
-    <small>0 表示每天一次，重复可填 15–240。按 ${esc(state.zone)}，仅网页打开时提醒。</small>
-    <label id="break" ${d.every?'':'hidden'}><input type="checkbox" name="lunch" ${d.lunch?'checked':''}> 12:00–13:00 午休，不安排任务</label>
-    <label id="end" ${d.every?'':'hidden'}>最晚提醒<input name="until" type="time" value="${d.until||'18:00'}"></label>
-    <button type="button" class="soft" id="arrange">帮我找空档</button><div id="options" aria-live="polite"></div>
-    <label>奖励（可选）<input name="reward" maxlength="64" value="${esc(d.reward)}" placeholder="默认互相鼓励"></label>
-    <label id="rewardRule" ${d.reward?'':'hidden'}>什么时候可以领奖
-      <select name="weekly"><option value="0">当天全部完成</option>
-      ${[1,2,3,4,5,6,7].map(i=>`<option value="${i}" ${d.weekly===i?'selected':''}>每周完成 ${i} 天（周一至周日）</option>`).join('')}</select>
-      <small>每天做完全部时段算一天。周奖励按每份约定单独计算，每周最多一次。变更后新约定重新累计，已经获得的保留。</small>
-    </label>
-    <label>没做完怎么办（可选）<input name="missed" maxlength="64" value="${esc(d.missed)}" placeholder="一起商量，可以补做或调整"></label>
-    <div id="review" class="box"></div><p class="muted">本人打卡，伙伴可确认。双方同意后${t?'次日':'当天'}生效。请先核对所有安排。</p>
-    <button class="primary">发给伙伴确认</button></form>`);
-  const f=$('#plan').elements;
-  $('#arrange').onclick=()=>showOptions(f,t,review);
-  function review(){
-    $('#options').replaceChildren();
-    const days=[...f.day].filter(x=>x.checked).map(x=>week[x.value]);
-    $('#review').textContent=[state.names[+f.who.value],f.title.value||'待填写',
-      days.length===7?'每天':days.length?'周'+days.join('、'):'请选择日期',
-      f.time.value+(+f.every.value?' 至 '+f.until.value+' 每 '+f.every.value+' 分钟'+(f.lunch.checked?'（午休除外）':''):''),
-      f.reward.value?f.weekly.selectedOptions[0].text+' → '+f.reward.value:'互相鼓励'].join(' · ');
+  const {scope,zone,me,names}=state,base=t?.id||0;
+  const target=state.canChat?state.model:null,history=[];
+  let draft=t?.chatSeed||{},terms={reward:t?.reward||'',weekly:t?.weekly||0,missed:t?.missedDefault?'':t?.missed||''};
+  let previous='',approved='',pending=false,voiceLock=false,ready=false,failed=false;
+  const choices=state.tasks.filter(x=>x.state==='active'&&!x.stop&&x.start<=state.day);
+  const summary=x=>({days:x.days,time:x.time,...(x.every?{every:x.every,until:x.until,...(x.lunch?{lunch:true}:{})}:{})});
+  modal(`<section id="conversation">
+    <h2>${t?'商量调整':'新的约定'}</h2>
+    <small>每周重复 · ${esc(zone)} · 仅应用内 · 关闭清空聊天</small>
+    <div id="messages" role="log" aria-label="本次对话"></div>
+    <div id="chatPlan" aria-live="polite" hidden></div>
+    <div id="chatDates"></div>
+    <small id="sharePlan" hidden>只发给 ${esc(names[1-me])} 核对约定，不附对话或录音。对方同意后${base?'次日':'当天'}生效。</small>
+    <button id="confirmPlan" class="primary" hidden>确认并发给伙伴</button>
+    <label>说说你的安排，或接着修改
+      <textarea id="chatInput" rows="2" maxlength="120" placeholder="例：我每周一、三、五晚上七点练琴20分钟"></textarea></label>
+    <div class="row"><button id="chatSend" class="primary">发给 AI</button>
+      <button id="toggleVoice" aria-expanded="false" aria-controls="voiceBox">语音输入</button></div>
+    <section id="voiceBox" hidden>
+      <small id="localSpeechInfo"></small><button id="mic" hidden>开始设备端识别</button>
+      <small id="recordInfo"></small><button id="record" hidden>开始录音 · 暂不上传</button>
+      <button id="stopVoice" hidden>停止</button>
+      <small id="voiceStatus" role="status"></small>
+      <div id="clipReview" hidden><audio controls id="listen"></audio>
+        <label class="check"><input type="checkbox" id="audioConsent">我同意将这一段录音发给上述转写服务</label>
+        <button id="transcribe" class="primary" disabled>上传此段并转写</button>
+        <button id="discardVoice">丢弃录音</button>
+      </div>
+    </section>
+    <div id="chatNote" role="status"></div>
+    <button id="refreshModel" hidden>重新检查 AI 状态</button>
+    <details id="privacy" open><summary id="privacyLabel">使用 AI 前，先看发送范围</summary>
+      <small id="chatRecipient"></small>
+      <details id="sharedPicker"><summary id="sharedCount"></summary><div id="sharedList"></div></details>
+      <details id="chatDisclosure"><summary>查看本轮发送内容</summary>
+        <small>星期从周一 0 到周日 6。history 拆分成最近的用户和助手消息，其他字段组成当前消息。</small>
+        <pre id="chatPayload"></pre></details>
+      <div class="row"><button id="enableChat" class="soft">同意本次文字对话范围</button>
+        <button id="declineChat">不同意</button></div>
+    </details>
+    <small>请勿输入真实儿童信息。文字授权不包含音频。</small>
+  </section>`);
+  const root=$('#conversation'),input=$('#chatInput'),note=$('#chatNote'),send=$('#chatSend'),confirm=$('#confirmPlan');
+  const alive=()=>root.isConnected&&dlg.open&&state.scope===scope;
+  const selected=()=>[...root.querySelectorAll('#sharedList input:checked')].map(box=>choices[+box.value]);
+  const signature=()=>JSON.stringify([target,zone,selected().map(x=>[x.id,summary(x)])]);
+  const context=()=>({zone,draft,shared:selected().map(summary),history:history.slice(-3),input:input.value.trim()});
+  const prompts={title:'想坚持做什么？',who:'由谁来做？请说“我自己”或“伙伴”。',duration:'每次想做多久？也可以说“不设时长”。',
+    time:'几点开始？请说清早晚，比如“晚上七点半”。',days:'每周要保留哪几天？这里只支持每周重复，不能设置单次例外。',
+    zone:'请按 '+zone+' 说出具体时间。',until:'重复提醒到几点结束？应晚于开始时间。',
+    mismatch:'识别结果与原话不一致。请说明最终保留的星期和开始时间。',
+    clarify:'请说清要替换还是新增，以及最终的开始时间。',weekly:'奖励要求超过约定天数，请说明每周完成几天领奖。',
+    fixed:'调整时不能更换执行人。请说明原执行人的新安排，或另建约定。',repeat:'刚才已移动过时间，没有重复调整。请说最终时间，或明确说“再晚半小时”。',
+    none:'请核对下面的安排。还想改什么，可以直接告诉我。'};
+  function bubble(author,line){
+    const p=document.createElement('p');
+    if(author==='我')p.className='mine';
+    p.textContent=author+' · '+line;
+    $('#messages').append(p);
+    $('#messages').scrollTop=$('#messages').scrollHeight;
   }
-  $('#plan').oninput=review;
-  for(const btn of document.querySelectorAll('[data-example]'))btn.onclick=()=>{
-    $('#phrase').value=btn.dataset.example;
-    $('#parse').click();
+  function display(){
+    const x=draft,days=x.days||[],interval=x.every||0;
+    const person=x.who?names[x.who==='me'?me:1-me]:'执行人待定';
+    const when=days.length===7?'每天':days.length?'每周'+days.map(i=>week[i]).join('、'):'星期待定';
+    $('#chatPlan').hidden=false;
+    $('#chatPlan').textContent=[
+      (ready?'待你确认':previous?'草稿 · 待补充':'原约定')+' · '+person+' · '+(x.title||'动作待定'),
+      when+(x.daysPending?'（待确认）':'')+' · '+(x.time||'时间待定')+
+        (interval?' 至 '+(x.until||'待定')+'，每 '+interval+' 分钟'+(x.lunch?'，午休除外':''):'，当天一次'),
+      (x.duration===undefined?'时长待定':x.duration?'每次 '+x.duration:'不设时长')+' · '+zone,
+      terms.reward?(terms.weekly?'每周完成 '+terms.weekly+' 天':'当天完成')+'奖励 · '+terms.reward:'默认 · 互相鼓励，不设奖励',
+      terms.missed?'未完成 · '+terms.missed:'默认 · 可以补做或一起调整'
+    ].join('\n');
+    $('#chatDates').replaceChildren();
+    if(!ready)return;
+    const rows=[];
+    for(let i=base?1:0;i<(base?8:7);i++){
+      const day=dayOffset(state.day,i);
+      if(!days.includes(weekday(day)))continue;
+      const slots=times({...x,start:state.day,state:'active'},day).filter(at=>i||at>=state.clock);
+      if(!slots.length)continue;
+      rows.push('<li>'+day+' 周'+week[weekday(day)]+' · '+slots[0]+(slots.length>1?' – '+slots.at(-1)+'（'+slots.length+' 次）':'')+'</li>');
+    }
+    $('#chatDates').innerHTML='<small>未来七天提醒预览 · 以伙伴同意时间为准</small><ul>'+rows.join('')+'</ul>'+
+      (rows.length?'':'<small>本周期没有剩余提醒。</small>');
+  }
+  function update(){
+    const enabled=!!target&&approved===signature();
+    input.disabled=pending||voiceLock;
+    $('#toggleVoice').disabled=pending||voiceLock;
+    for(const el of root.querySelectorAll('#privacy button,#privacy input'))el.disabled=pending;
+    $('#voiceBox').inert=pending;
+    $('#refreshModel').disabled=voiceLock;
+    send.disabled=!enabled||!input.value.trim()||pending||voiceLock;
+    send.textContent=pending?'正在处理…':failed?'重试发送':'发给 AI';
+    confirm.hidden=$('#sharePlan').hidden=!ready||!!input.value.trim()||voiceLock;
+    confirm.disabled=pending;
+    $('#chatPayload').textContent=JSON.stringify(context(),null,2);
+    $('#sharedCount').textContent='可选 · 附上约定时间（已选 '+selected().length+' 项）';
+    $('#enableChat').hidden=enabled;
+    $('#declineChat').textContent=enabled?'撤回文字授权':'不同意';
+    $('#privacyLabel').textContent=enabled?'已同意 · 查看内容或撤回':'使用 AI 前，先看发送范围';
+  }
+  $('#toggleVoice').onclick=()=>{
+    const box=$('#voiceBox');
+    box.hidden=!box.hidden;$('#toggleVoice').setAttribute('aria-expanded',String(!box.hidden));
+    if(!box.hidden)box.scrollIntoView({block:'nearest'});
   };
-  review();
-  f.reward.oninput=()=>$('#rewardRule').hidden=!f.reward.value.trim();
-  f.every.oninput=()=>$('#break').hidden=$('#end').hidden=!+f.every.value;
-  $('#walk').onclick=()=>{$('#phrase').value='工作日每隔一小时走一走';$('#parse').click()};
-  const fill=result=>{
-    delete $('#plan').dataset.requestId;
-    for(const key of ['title','time','every','until'])f[key].value=result[key];
-    if('lunch' in result)f.lunch.checked=result.lunch;
-    for(const box of f.day)box.checked=result.days.includes(+box.value);
-    f.every.oninput();review();
-    $('#hint').textContent='本地规则草稿 · 请检查日期、时间和执行人。';
+  bindVoice(root,input,flag=>{voiceLock=flag;update()});
+  $('#sharedList').innerHTML=choices.map((x,i)=>`<label class="check"><input type="checkbox" value="${i}">${esc(x.title)} · 周${x.days.map(j=>week[j]).join('、')} ${x.time}${x.every?' 至 '+x.until+' 每 '+x.every+' 分钟'+(x.lunch?' 午休除外':''):''}</label>`).join('')||'<small>暂无已生效的约定</small>';
+  function revoke(msg){
+    history.length=0;approved='';note.textContent=msg;update();
+  }
+  $('#sharedList').onchange=e=>{
+    if(selected().length>4){e.target.checked=false;note.textContent='最多选四项';return}
+    revoke('范围已变，请重新同意。之前的问答不会重发。');
   };
-  const ai=$('#ai'), info=$('#availability'), phrase=$('#phrase');
-  const target=state.model;
-  ai.hidden=!target;
-  info.textContent=target?
-    '接收方为'+recipient(target)+' · '+target.name+
-    '。点击发送仅提交上面一句话及固定安排指令，不附带打卡、昵称或其他表单。服务可能留存输入，请勿填写儿童或个人信息。':
-    state.missingModelKey?'OpenAI 未连接，服务器缺少 OPENAI_API_KEY。可用本地规则或手填。':'AI 模型未启用，可用本地规则或手填。';
-  if(target)info.after(ai);
-  $('#parse').onclick=()=>{
-    if(!phrase.value.trim())return tell('先写一句想做的事吧');
-    const text=phrase.value.trim();
-    const other=state.names[1-me];
-    if(!t&&[other,'对方','伙伴'].some(n=>text.startsWith(n)))f.who.value=1-me;
-    const result=draft(text);
-    if(text.startsWith(other)&&result.title.startsWith(other)&&result.title!==other)
-      result.title=result.title.slice(other.length).trim();
-    fill(result);
+  $('#declineChat').onclick=()=>{
+    for(const box of root.querySelectorAll('#sharedList input'))box.checked=false;
+    revoke('已停用文字发送，不会自动重试。');
   };
-  ai.onclick=async()=>{
-    if(!phrase.value.trim())return tell('先写一句想做的事吧');
-    const before=JSON.stringify([...new FormData($('#plan'))]);
-    const raw=phrase.value;
-    ai.disabled=true;
-    try{
-      const result=await request('suggest',{phrase:raw,consent:true,target});
-      if(!ai.isConnected||!dlg.open)return;
-      if(!result){
-        $('#hint').textContent='未生成模型草稿，仍可用本地规则或手填。';
-      }else if(raw===phrase.value&&before===JSON.stringify([...new FormData($('#plan'))])){
-        fill(result.draft);
-        $('#hint').textContent='AI 模型草稿 · 尚未发送给伙伴，请检查每一项。';
-      }
-    }finally{ai.disabled=false}
+  $('#enableChat').onclick=()=>{
+    approved=signature();$('#privacy').open=false;
+    note.textContent='点「发给 AI」才发送文字。';update();input.focus();
   };
+  $('#privacy').hidden=!target;
+  $('#refreshModel').hidden=!!target;
+  if(target)$('#chatRecipient').textContent=recipient(target)+' · '+target.name+
+    '。每次发送本句、最近最多三轮 AI 问答、当前安排草稿（含动作和执行角色）、时区、勾选的时间及固定指令和参数。默认不附其他约定，不自动附昵称、奖励、打卡、备注、附件或录音。原话和转写中包含的信息会随文字发送，服务可能留存。';
+  else note.textContent='AI 未启用，当前无法生成约定。检查服务器配置后可重试。已有约定仍可使用。';
+  $('#refreshModel').onclick=async()=>{
+    const result=await request('status');
+    if(!alive())return;
+    if(!result?.canChat){note.textContent='AI 仍不可用，请稍后重试。';return}
+    const raw=input.value;
+    dlg.close();
+    dlg.addEventListener('close',()=>{editor(t);$('#chatInput').value=raw;$('#chatInput').dispatchEvent(new Event('input'))},{once:true});
+  };
+  input.oninput=()=>{failed=false;if(target)note.textContent='';update()};
+  input.onkeydown=e=>{
+    if(!e.isComposing&&e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();send.click()}
+  };
+  send.onclick=async()=>{
+    if(!alive()||send.disabled||!target||approved!==signature())return;
+    if(zone!==state.zone||JSON.stringify(target)!==JSON.stringify(state.model)||
+       selected().some(x=>!state.tasks.some(n=>n.id===x.id&&n.state==='active'&&!n.stop&&JSON.stringify(summary(n))===JSON.stringify(summary(x)))))
+      return revoke('模型或约定已变，请重新打开。');
+    const payload=context();
+    if(JSON.stringify(payload,null,2)!==$('#chatPayload').textContent)return;
+    pending=true;update();note.textContent='正在整理你的安排…';
+    let error='';
+    const result=await request('chat',{...payload,target,policy:'chat-v2',consent:true,base,previous,shareIds:selected().map(x=>x.id)},msg=>error=msg);
+    if(!alive())return;
+    pending=false;
+    if(!result?.draft||!result.preview||!Object.hasOwn(prompts,result.ask)){
+      const safe=/^(模型服务返回 HTTP [1-5][0-9]{2}|模型草稿格式异常|未获得有效模型响应|模型超时，请稍后重试|连接中断，请检查网络并重试|本机等待超时|预览已失效，请重新打开对话|草稿发生变化，请重新打开|原约定已更新)$/.test(error);
+      failed=true;note.textContent='AI 暂不可用 · '+(safe?error:'未取得有效结果')+'。已保留原话与上次草稿。';
+      update();return;
+    }
+    draft=result.draft;terms=result.terms;previous=result.preview;
+    ready=result.ask==='none';failed=false;
+    const reply=(result.held?'这次没有改动，保留上一版。':'')+prompts[result.ask];
+    history.push({user:payload.input,reply});if(history.length>3)history.shift();
+    bubble('我',payload.input);bubble('AI',reply);
+    input.placeholder='例：周三休息，晚半小时';
+    input.value='';note.textContent='';display();update();
+    dlg.scrollTop=0;
+  };
+  confirm.onclick=async()=>{
+    if(!alive()||pending||!ready||voiceLock||input.value.trim()||!previous)return;
+    pending=true;update();confirm.textContent='正在发给伙伴…';
+    const result=await request('approveDraft',{preview:previous,confirm:true},()=>{});
+    if(!alive())return;
+    if(result){dlg.close();tab='plans';render();tell('已发给伙伴，等待对方同意');return}
+    pending=false;update();confirm.textContent='重试确认';
+    note.textContent='未确认发送成功。可在这里原样重试，或先核对约定列表。过期请重新打开。';
+    note.scrollIntoView({block:'nearest'});
+  };
+  if(t)display();
+  update();input.focus({preventScroll:true});dlg.scrollTop=0;
 }
 function devices(){
   modal(`<h2>我的设备</h2><p>当前身份 · ${esc(state.names[state.me])}</p>
     <p>在另一台设备输入此码将获得你的全部权限。只给自己使用。</p>
     <button id="link">生成我的设备码</button>
-    <h3>AI 助手</h3><p id="modelStatus">${state.model?esc(recipient(state.model))+' · '+esc(state.model.name)+'。仅在你确认发送后请求，未验证连接。':state.missingModelKey?'未连接 · 服务器未获得 OPENAI_API_KEY，当前使用本地规则。':'当前使用本地规则，服务器未启用模型。'}</p>
+    <h3>AI 助手</h3><p id="modelStatus">${state.model?esc(recipient(state.model))+' · '+esc(state.model.name)+'。仅在你确认发送后请求，未验证连接。':state.missingModelKey?'未连接 · 服务器未获得 OPENAI_API_KEY，无法新建约定。':'服务器未启用模型，暂不能新建或调整约定。'}</p>
     <h3>提醒设置</h3><button id="preferences" class="soft">我的提醒</button>
     <p class="muted">前台自动提醒。导出今天起七天的个人日历（无任务名称），导入系统日历后由系统管理。调整后须清理旧事件再导入。请留意日历账户同步范围。</p>
     <button id="calendar">导出七天提醒</button>
@@ -736,7 +922,7 @@ document.addEventListener('click',async e=>{
   if(b.id==='pair')return invite('partner');
   if(b.id==='calendar')return exportWeek();
   if(b.id==='link')return invite('device');
-  if(b.dataset.start){editor();$('#plan').elements.who.value=b.dataset.start;$('#plan').oninput();return}
+  if(b.dataset.start)return editor();
   if(b.id==='add')return editor();
   if(['logout','revoke'].includes(b.id)&&confirm('确认'+b.textContent+'？')){
     if(await request(b.id)){dlg.close();tab='today';render()}
@@ -775,9 +961,18 @@ document.addEventListener('click',async e=>{
     if(res&&state.tasks?.find(x=>x.id===+id)?.records[day]?.[at]?.photo){
       modal(`<h2>伙伴间分享</h2><p>${esc(t.title)} · ${day} ${at}</p>
         ${tag?`<${tag} class="evidence" controls playsinline src="data:${tag}/mp4;base64,${res.clip}"></${tag}>`:`<img class="evidence" alt="打卡附件" src="data:image/jpeg;base64,${res.jpeg}">`}
-        <small>本人主动分享，未经系统验证。</small>
+        <small>${esc(state.names[t.who])} 主动分享，未经系统验证。查看不会自动确认。</small>
+        ${state.me!==t.who&&!t.records[day][at].verify?'<button id="verifyPhoto" class="primary">确认这次打卡</button>':''}
         ${state.me===t.who?button(tag?'删除'+label:'删除这张图片','removePhoto',t,day,at):''}`);
       $('#body').dataset.photo=t.records[day][at].photo;
+      const verify=$('#verifyPhoto');
+      if(verify)verify.onclick=async()=>{
+        verify.disabled=true;
+        const ok=await request('verify',{id:+id,day,at});
+        if(!verify.isConnected)return;
+        verify.disabled=false;
+        if(ok){dlg.close();tell('已确认这次打卡')}
+      };
     }
     return;
   }
@@ -788,7 +983,7 @@ document.addEventListener('click',async e=>{
     return;
   }
   if(op==='note'){
-    modal(`<h2>分享打卡</h2><p>${esc(t.title)} · ${at}</p><form id="note">
+    modal(`<h2>分享打卡</h2><p>${esc(t.title)} · ${at}</p><form id="note"><small>只与 ${esc(state.names[1-t.who])} 分享，不会发给 AI。也可以不上传。</small>
       <input name="id" type="hidden" value="${id}"><input name="day" type="hidden" value="${day}"><input name="at" type="hidden" value="${at}">
       <label>给伙伴写一句（可选）<textarea name="note" maxlength="120" placeholder="今天有什么收获？"></textarea></label>${state.images?`<small>可选一张 JPEG / PNG，最多 3 MiB、1600 万像素。不要拍人脸、校名、位置。图片会去除元数据，不交给模型。</small>
       <label>选择图片<input id="pick" type="file" accept="image/png,image/jpeg"></label>
@@ -804,12 +999,8 @@ document.addEventListener('input',e=>{
 });
 document.addEventListener('submit',async e=>{
   e.preventDefault();
-  const form=e.target, f=form.elements, data=Object.fromEntries(new FormData(form));
+  const form=e.target, data=Object.fromEntries(new FormData(form));
   let op=form.getAttribute('id');
-  if(op==='plan'){
-    op='propose';
-    Object.assign(data,{weekly:+data.weekly,lunch:f.lunch.checked,base:+data.base,days:[...f.day].filter(b=>b.checked).map(b=>+b.value),who:+f.who.value,every:+data.every});
-  }
   if(op==='clipForm'){
     if(!form.encoded||!$('#agreeClip').checked)return tell('请先确认分享');
     op='done';
@@ -823,20 +1014,19 @@ document.addEventListener('submit',async e=>{
       data.share=true;
     }
   }
-  if(op==='done'||op==='propose'){
+  if(op==='done'){
     data.requestId=form.dataset.requestId||ref();
     form.dataset.requestId=data.requestId;
   }
-  e.submitter?.setAttribute('disabled','');
-  const submit=e.submitter, caption=submit?.textContent;
+  const submit=e.submitter,caption=submit?.textContent;
+  submit?.setAttribute('disabled','');
   if(submit)submit.textContent='正在保存…';
   const res=await request(op,data);
   if(submit)submit.textContent=caption;
-  e.submitter?.removeAttribute('disabled');
+  submit?.removeAttribute('disabled');
   if(!res)return;
-  if(!form.isConnected&&['done','propose'].includes(op))return;
+  if(!form.isConnected&&op==='done')return;
   dlg.close();
-  if(op==='propose'){tab='plans';render();tell('已发给伙伴')}
   if(op==='done')tell('已记录，做得好！');
 });
 request('status');

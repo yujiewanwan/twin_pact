@@ -35,6 +35,7 @@ final class Rules {
         valid(!title.isBlank());
         int first=minute(time), every=number(d,"every",240);
         var t=obj().put("title",title).put("who",number(d,"who",1)).put("time",time).put("every",every);
+        if(d.has("duration"))t.put("duration",text(d,"duration",16));
         var days=d.path("days");
         valid(days.isArray() && days.size()>0 && days.size()<=7);
         var selected=new TreeSet<Integer>();
@@ -44,6 +45,7 @@ final class Rules {
         }
         selected.forEach(t.putArray("days")::add);
         String missed=d.has("missed")?text(d,"missed",64):"";
+        if(missed.isEmpty())t.put("missedDefault",true);
         t.put("missed",missed.isEmpty()?"一起商量，可以补做或调整":missed);
         t.put("reward",d.has("reward")?text(d,"reward",64):"");
         if(!t.path("reward").asText().isEmpty() && d.has("weekly"))

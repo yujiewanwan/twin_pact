@@ -44,12 +44,15 @@ def run(browser,url,server):
     click(c,'连接')
     click(a,'关闭')
     click(c,'＋ 新约定')
+    c.click('#quick')
     expect(c.locator('#ai')).to_be_hidden()
     c.fill('#phrase','每天晚上七点读英语十五分钟')
-    click(c,'用本地规则')
+    click(c,'用本地规则整理')
     expect(c.locator('[name=title]')).to_have_value('读英语15分钟')
     expect(c.locator('[name=time]')).to_have_value('19:00')
+    c.locator('#basic summary').click()
     c.select_option('[name=who]','1')
+    c.locator('#advanced summary').click()
     c.fill('[name=reward]','一起读漫画')
     fits(c)
     click(c,'发给伙伴确认')
@@ -89,9 +92,12 @@ def run(browser,url,server):
     expect(c.get_by_text('查看图片')).to_have_count(0)
     expect(c.get_by_text('<i>读完啦</i>')).to_be_visible()
     click(b,'＋ 新约定')
+    b.click('#quick')
     click(b,'工作日走一走')
     expect(b.locator('[name=every]')).to_have_value('60')
+    b.locator('#basic summary').click()
     b.select_option('[name=who]','0')
+    b.locator('#advanced summary').click()
     b.fill('[name=every]','0')
     for box in b.locator('.days input').all():
         if not box.is_checked():
@@ -120,13 +126,16 @@ def run(browser,url,server):
         else:
             c.reload()
         click(c,'＋ 新约定')
+        c.click('#quick')
         expect(c.locator('#availability')).to_contain_text('fiction-test')
+        c.locator('#modelEntry summary').click()
         c.fill('#phrase','读故事')
         assert not model.calls
         click(c,'同意发送这句话，请模型起草')
         expect(c.locator('[name=title]')).to_have_value('读星星故事')
         expect(c.locator('#hint')).to_contain_text('AI 模型草稿')
         assert len(model.calls)==1
+        click(c,'重新说一句')
         c.fill('#phrase','乱')
         click(c,'同意发送这句话，请模型起草')
         expect(c.locator('#hint')).to_contain_text('未生成模型草稿')
@@ -134,7 +143,7 @@ def run(browser,url,server):
         assert len(errors)==1 and '502' in errors[0],errors
         errors.clear()
         c.fill('#phrase','每天练琴')
-        click(c,'用本地规则')
+        click(c,'用本地规则整理')
         expect(c.locator('[name=title]')).to_have_value('练琴')
         assert len(model.calls)==2
         click(c,'关闭')

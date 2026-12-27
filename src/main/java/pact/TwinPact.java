@@ -34,6 +34,7 @@ public class TwinPact {
 
 @RestController
 class Api {
+    private final Previews previews=new Previews();
     private final Store store;
     private final ObjectMapper json;
     private final Drafts drafts;
@@ -52,10 +53,18 @@ class Api {
         valid(body!=null && body.isObject());
         var d=(ObjectNode)body;
         String op=text(d,"op",24);
-        check(n<=8192 || (op.equals("done")&&(d.has("image")||d.has("clip"))),413,"请求过长");
+        check(n<=8192 || (op.equals("transcribe")&&n<=4200000) || (op.equals("done")&&(d.has("image")||d.has("clip"))),413,"请求过长");
+        check(!op.equals("suggest"),410,"请使用约定对话");
+        if(op.equals("propose"))check(d.path("retire").isBoolean()&&d.path("retire").asBoolean()
+            &&number(d,"base",Integer.MAX_VALUE)>0,403,"只能确认对话预览");
+        if(op.equals("approveDraft"))return store.execute(token,previews.proposal(d),"propose").body();
         var result=store.execute(token,d,op);
+        if(op.equals("chat"))return previews.turn(d,result.body(),drafts);
+        if(op.equals("transcribe")){
+            check(drafts.voice()!=null,503,"未启用语音转写");
+            return drafts.voice().transcribe(d);
+        }
         if(op.equals("advise"))return drafts.advise(d);
-        if(op.equals("suggest"))return drafts.suggest(d);
         if(result.token()!=null){
             res.setHeader("Set-Cookie",ResponseCookie.from("tp",result.token()).httpOnly(true).secure(req.isSecure())
                 .sameSite("Strict").path("/").maxAge(result.token().isEmpty()?0:7776000).build().toString());

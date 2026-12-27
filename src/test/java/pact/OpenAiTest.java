@@ -24,7 +24,9 @@ class OpenAiTest {
                 assertFalse(getBodyAsString().contains(MARKER));
                 assertFalse(getBodyAsString().contains("PRIVATE_TEST"));
                 assertTrue(getBodyAsString().contains("json_object"));
-                String content=getBodyAsString().contains("读故事")?
+                String content=getBodyAsString().contains("patch")?
+                    "{\"patch\":{\"time\":\"19:30\"},\"ask\":\"none\"}":
+                    getBodyAsString().contains("读故事")?
                     "{\"title\":\"读故事\",\"days\":[0],\"every\":0,\"time\":\"10:00\",\"until\":\"12:00\"}":
                     "{\"choice\":0,\"action\":1}";
                 var packet=obj().put("id","offline").put("model","fixture").put("created",1).put("object","chat.completion");
@@ -44,6 +46,14 @@ class OpenAiTest {
     }
     private ObjectNode request(Drafts d){
         return obj().put("phrase","读故事").put("note","PRIVATE_TEST").put("consent",true).set("target",d.target);
+    }
+    @Test void conversationUsesSameCloudTransport(){
+        var d=cloud(HttpStatus.OK);
+        var data=request(d).put("input","晚半小时").put("zone","Asia/Shanghai");
+        data.putObject("draft").put("time","19:00");
+        data.putArray("history").addObject().put("user","每晚七点").put("reply","想做什么？");
+        assertEquals("19:30",d.chat(data).path("draft").path("time").asText());
+        assertEquals(1,calls.get());
     }
     @Test void officialDestinationAndConsent()throws Exception{
         var d=cloud(HttpStatus.OK);

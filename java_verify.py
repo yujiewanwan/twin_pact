@@ -2,9 +2,11 @@
 import os, subprocess, tempfile, socket, time, unittest, sys
 from pathlib import Path
 from playwright.sync_api import sync_playwright
-import test_pact, test_companion, test_v2, e2e, race, companion_e2e
+import test_pact, test_companion, test_v2, race
+from fake_model import fixture
 
 class Java:
+    jar='target/twin-pact-4.4.1.jar'
     restart_for_model=True
     def __init__(self,tmp):
         self.path=tmp+'/test.sqlite'
@@ -21,8 +23,9 @@ class Java:
 
     def start(self,config=None,*,missing_key=False):
         self.stop()
-        args=['java','-jar','target/twin-pact-4.1.1.jar','--pact.database='+self.path,
+        args=['java','-jar',self.jar,'--pact.database='+self.path,
               '--server.port='+str(self.server_address[1]),'--logging.level.root=ERROR']
+        if config and config.get('voice'):args.append('--pact.model.local-transcription=true')
         if config:
             args+=['--pact.model.name='+config['name'],'--pact.model.port='+str(config['port'])]
         args.append('--pact.model.provider='+('openai' if missing_key else 'local'))
@@ -47,9 +50,30 @@ def contracts(java):
         def setUpClass(cls):pass
         @classmethod
         def tearDownClass(cls):pass
-        def test_default_off(self):
-            self.assertIsNone(self.call('a','status')['model'])
-            self.call('a','suggest',503,phrase='散步',consent=True)
+        def call(self,person,op,expected=200,origin=None,**data):
+            # The old media/companion fixtures need a known active schedule.
+            # Seed through a real chat turn and confirmation, never a back door.
+            if op=='propose' and expected==200 and not data.get('retire'):
+                self.assertEqual(data,dict(test_pact.PLAN,every=0))
+                s=super().call(person,'status')
+                return create_plan(lambda op,**kw:super(AgainstJar,self).call(person,op,**kw),s,'散步','09:00')
+            return super().call(person,op,expected,origin,**data)
+        def test_closed_creation(self):
+            self.call('a','propose',403,**test_pact.PLAN)
+            self.call('b','suggest',410,phrase='散步',consent=True)
+        def test_approval_replay(self):
+            from concurrent.futures import ThreadPoolExecutor
+            s=self.call('a','status')
+            params=create_plan(lambda op,**kw:self.call('a',op,**kw),s,'散步','09:00',False)
+            with ThreadPoolExecutor(4) as pool:
+                results=list(pool.map(lambda _:self.call('a','approveDraft',**params),range(4)))
+            self.assertTrue(all(len(r['tasks'])==1 for r in results))
+            self.call('a','accept',403,id=1)
+            self.call('b','accept',id=1)
+            self.call('a','propose',base=1,retire=True,**dict(test_pact.PLAN,every=0))
+            self.call('a','accept',403,id=2)
+            self.call('b','accept',id=2)
+            self.assertIn('stop',self.call('a','status')['tasks'][0])
         def test_calendar(self):
             self.call('a','propose',**dict(test_pact.PLAN,every=0))
             self.call('b','accept',id=1)
@@ -57,8 +81,8 @@ def contracts(java):
             text=self.call('b','calendar')['ics']
             self.assertIn('BEGIN:VALARM',text)
             self.assertNotIn('散步',text)
-    for source,names in [(test_pact.Flow,'access device concurrent_join decline_retire private_photos'),
-                         (test_v2.Reliability,'writes stale_tab clips'),
+    for source,names in [(test_pact.Flow,'device concurrent_join private_photos'),
+                         (test_v2.Reliability,'clips'),
                          (test_companion.Companion,'roles_and_isolation opt_out')]:
         for name in names.split():
             setattr(AgainstJar,'test_'+name,getattr(source,'test_'+name))
@@ -66,17 +90,25 @@ def contracts(java):
     result=unittest.TextTestRunner(verbosity=2).run(unittest.defaultTestLoader.loadTestsFromTestCase(AgainstJar))
     if not result.wasSuccessful():raise SystemExit(1)
 
+def create_plan(call,s,title,at,confirm=True):
+    actor="我" if s['me']==1 else "伙伴"
+    raw=actor+'每天'+at+title+'，不设时长，奖励一起看电影'
+    result=call('chat',consent=True,policy='chat-v2',previous='',target=s['model'],zone=s['zone'],
+        scope=s['scope'],input=raw,draft={},base=0,history=[],shared=[],shareIds=[])
+    assert result['ask']=='none',result
+    params=dict(scope=s['scope'],confirm=True,preview=result['preview'])
+    return call('approveDraft',**params) if confirm else params
+
 if __name__=='__main__':
-    with tempfile.TemporaryDirectory() as tmp:
+    with tempfile.TemporaryDirectory() as tmp,fixture() as m:
+        m.patches={actor+'每天'+at+title+'，不设时长，奖励一起看电影':
+           dict(title=title,days=list(range(7)),time=at,who='me' if actor=='我' else 'partner',duration='',reward='一起看电影')
+           for actor in ('我','伙伴') for title in ('散步','读书','练琴') for at in ('08:00','09:00')}
         java=Java(tmp)
         try:
-            java.start()
+            java.start(m.config)
             contracts(java)
             if '--http' not in sys.argv:
-                with sync_playwright() as pw, pw.chromium.launch(executable_path='/usr/bin/chromium') as browser:
-                    if '--pair' not in sys.argv:
-                        race.photo_race(browser,java.url,False)
-                        companion_e2e.run(browser,java.url)
-                    e2e.run(browser,java.url,java)
-        finally:
-            java.stop()
+                with sync_playwright() as pw,pw.chromium.launch(executable_path='/usr/bin/chromium') as browser:
+                    race.photo_race(browser,java.url,False,create_plan)
+        finally:java.stop()

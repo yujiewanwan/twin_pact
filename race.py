@@ -10,7 +10,7 @@ from e2e import click
 from screenshots import api
 
 
-def photo_race(browser,url,legacy):
+def photo_race(browser,url,legacy,create_plan=None):
     a,b=[browser.new_page(viewport={'width':390,'height':844},has_touch=True) for _ in range(2)]
     for p in (a,b):
         p.goto(url)
@@ -18,7 +18,8 @@ def photo_race(browser,url,legacy):
     api(a,'create',name='春',zone='Asia/Shanghai')
     api(b,'join',name='夏',code=api(a,'invite',kind='partner')['code'])
     for name in ['读书','散步','练琴']:
-        task=api(a,'propose',title=name,days=list(range(7)),every=0,time='08:00',who=1)
+        task=(create_plan(lambda op,**kw:api(a,op,**kw),api(a,'status'),name,'08:00') if create_plan
+              else api(a,'propose',title=name,days=list(range(7)),every=0,time='08:00',who=1))
         api(b,'accept',id=task['seq'])
     for p in (a,b):
         p.reload()
