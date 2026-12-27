@@ -1,3 +1,4 @@
+from repo_paths import LEGACY, TESTS
 import datetime as dt
 import json
 from concurrent.futures import ThreadPoolExecutor
@@ -72,7 +73,7 @@ class Flow(PairCase):
         if not sys.flags.no_site:
             result=subprocess.run([sys.executable,'-S','-m','unittest',
                                    'test_pact.Flow.test_without_pillow'],
-                                  capture_output=True,text=True,timeout=15)
+                                  cwd=TESTS,capture_output=True,text=True,timeout=15)
             self.assertEqual(result.returncode,0,result.stderr)
             return
         self.assertFalse(photos.ENABLED)

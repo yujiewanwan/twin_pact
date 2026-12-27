@@ -1,4 +1,5 @@
 """Isolated browser run. No network calls outside the local test server."""
+from repo_paths import LEGACY
 import tempfile
 import io
 from PIL import Image

@@ -1,4 +1,5 @@
 """Exercise two isolated synthetic accounts and the self-contained demo."""
+from repo_paths import LEGACY, TARGET
 from pathlib import Path
 import subprocess
 import sys
@@ -69,11 +70,12 @@ def run(browser, url):
         b.set_viewport_size(dict(width=width,height=850))
         fits(b)
     print('PASS: draft, timed practice with simulated expiry, reload, paired invitation and memory, weekly progress, specific praise and expanded summary')
-    subprocess.run([sys.executable,'demo.py'],check=True)
+    TARGET.mkdir(exist_ok=True)
+    subprocess.run([sys.executable,LEGACY / 'demo.py'],cwd=TARGET,check=True)
     demo=browser.new_page(viewport=dict(width=390,height=844))
     demo.on('pageerror',lambda e:errors.append(str(e)))
     demo.context.set_offline(True)
-    demo.set_content(Path('TwinPact-v3-Demo.html').read_text())
+    demo.set_content((TARGET / 'TwinPact-v3-Demo.html').read_text())
     fits(demo)
     click(demo,'好呀，现在')
     click(demo,'我们一起做了')

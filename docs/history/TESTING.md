@@ -1,12 +1,14 @@
 # v3本地验收记录
 
+> 历史资料。当前版本请看 [项目首页](../../README.md)。旧服务和演示在 `legacy/python/`，网页在 `src/main/resources/static/`，旧测试命令以 `tests/python/` 为工作目录。历史截图与结果仅对应当时版本，旧页面流程未适配 4.4.1。
+
 全部使用虚构昵称、合成图像、临时 SQLite 和本机 HTTP。没有真实用户资料、真实模型请求或第三方服务。没有在 iPhone、iPad 或手表上实测。以下命令均从项目根目录运行，测试自行启动和关闭服务。
 
 | 命令 | 本次结果 |
 |---|---|
 | `python -m unittest -v` | 26 项全部通过 |
 | `python -S -m unittest -q` | 24 项通过，2 项图片测试因无 Pillow 被跳过 |
-| `node --check app.js` | 语法检查通过，Node 24.22.3 仅用于此检查 |
+| `node --check ../../src/main/resources/static/app.js` | 语法检查通过，Node 24.22.3 仅用于此检查 |
 | `python e2e.py` | 三个隔离浏览器上下文的双人流程通过，含本机假模型及图片 |
 | `python screenshots.py` | 6 张截图与测量通过。可用 --out 指定其他目录 |
 
@@ -30,11 +32,11 @@
 
 ## 第二轮增加的验收
 
-统一入口为 `python verify.py`，在本目录运行并覆盖 verification.txt 及 screenshots 中的测试产物。命令输出见 [verification.txt](verification.txt)。完整运行要求已具备本次所用的浏览器、Python 测试包、Node、支持 fd 输入与所用编码器的 FFmpeg 和 ffprobe。没有这些工具的设备可以直接运行文字应用，不需要运行浏览器脚本。所有测试只使用临时数据和本机回环服务，不需要凭据。
+统一入口为 `python verify.py`，从 tests/python 运行，产物写入仓库的 target/verification.txt 和 target/screenshots/。命令输出见 [verification.txt](../reports/verification.txt)。完整运行要求已具备本次所用的浏览器、Python 测试包、Node、支持 fd 输入与所用编码器的 FFmpeg 和 ffprobe。没有这些工具的设备可以直接运行文字应用，不需要运行浏览器脚本。所有测试只使用临时数据和本机回环服务，不需要凭据。
 
 ### 纯图片打卡的回归
 
-在首版源码包独立副本中复现了相同症状。浏览器中让真实打卡请求到达后端，暂缓交给页面处理，在此期间触发可见性刷新并暂缓状态响应。提交返回后出现成功提示，3.15 秒后卡片仍未更新，刷新才见记录。见 [首版记录](legacy-reproduction.txt)。这是可控实验，不能据此证明用户本机当时的网络时序。
+在首版源码包独立副本中复现了相同症状。浏览器中让真实打卡请求到达后端，暂缓交给页面处理，在此期间触发可见性刷新并暂缓状态响应。提交返回后出现成功提示，3.15 秒后卡片仍未更新，刷新才见记录。见 [首版记录](../reports/legacy-reproduction.txt)。这是可控实验，不能据此证明用户本机当时的网络时序。
 
 首版把所有请求放在同一个先后序列，较晚发起的读取能让有效的写入响应被忽略。第二版写入优先，完成写入时直接应用服务端状态，过期读结果不能覆盖它。用 `python race.py` 可复验无文字打卡、慢响应、旧快照、伙伴自动更新、503 后原表单保留与重试、已经落库但回包丢失后原请求重试。成功提示出现时检查原卡片的“查看图片”可见且“我完成了”消失。新版用例不调用刷新。复现旧版时把本包的 race.py 复制到旧版独立解压目录中运行 `python race.py --legacy`。不要在工作库上覆盖旧版。
 

@@ -1,4 +1,5 @@
 """Offline packaged-JAR comparison, synthetic paired identities and model transport."""
+from repo_paths import TARGET, screenshot
 import json,sys,tempfile
 from playwright.sync_api import sync_playwright,expect
 from java_verify import Java
@@ -75,7 +76,7 @@ def run(browser,j,m):
     assert a.locator('#chatDates li').all_text_contents()==expected
     expect(a.locator('#confirmPlan')).to_be_visible()
     fits(a)
-    a.screenshot(path='screenshots/441-wednesday.png',animations='disabled')
+    a.screenshot(path=screenshot('441-wednesday.png'),animations='disabled')
     again=turn(explicit,dict(days=[2],time='19:30',duration='20分钟'))
     assert again['draft']==wed and again['ask']=='none'
     assert not api(b,'status')['tasks']
@@ -161,7 +162,7 @@ def run(browser,j,m):
 if __name__=='__main__':
     with tempfile.TemporaryDirectory() as tmp,fixture() as m,sync_playwright() as pw:
         j=Java(tmp)
-        if before:j.jar='target/twin-pact-4.4.0.jar'
+        if before:j.jar=TARGET / 'twin-pact-4.4.0.jar'
         try:
             j.start(m.config)
             with pw.chromium.launch(executable_path='/usr/bin/chromium') as browser:run(browser,j,m)

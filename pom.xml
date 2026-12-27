@@ -13,10 +13,18 @@
   </dependencies>
   <build>
     <resources>
-      <resource><directory>src/main/resources</directory></resource>
-      <resource><directory>.</directory><targetPath>static</targetPath><includes>
-        <include>index.html</include><include>app.js</include><include>insights.js</include><include>style.css</include><include>valley.png</include>
-      </includes></resource>
+      <resource>
+        <directory>src/main/resources</directory>
+        <includes>
+          <include>application.properties</include>
+          <include>schema.sql</include>
+          <include>static/index.html</include>
+          <include>static/app.js</include>
+          <include>static/insights.js</include>
+          <include>static/style.css</include>
+          <include>static/valley.png</include>
+        </includes>
+      </resource>
     </resources>
     <plugins><plugin><groupId>org.springframework.boot</groupId><artifactId>spring-boot-maven-plugin</artifactId></plugin></plugins>
   </build>

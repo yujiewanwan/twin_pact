@@ -1,4 +1,5 @@
 """Explicit opt-in live check. Only disposable fixtures, no existing db or user profiles."""
+from repo_paths import TARGET
 import argparse
 import json
 import os
@@ -161,7 +162,7 @@ def main():
     ports=queue.Queue()
     with tempfile.TemporaryDirectory() as tmp:
         db=Path(tmp)/'fixture.sqlite'
-        cmd=['java','-Dpact.model.diagnostics=true','-Dpact.model.maxTokens=32','-jar','target/twin-pact-4.1.1.jar',
+        cmd=['java','-Dpact.model.diagnostics=true','-Dpact.model.maxTokens=32','-jar',TARGET / 'twin-pact-4.1.1.jar',
             '--server.address=127.0.0.1','--server.port=0','--pact.database='+str(db),
             '--pact.model.provider=openai','--pact.model.name=gpt-4o-mini','--pact.model.timeout-ms=11000']
         proc=subprocess.Popen(cmd,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True)

@@ -1,5 +1,7 @@
 # Twin Pact v3 · 陪我一下
 
+> 历史资料。当前版本请看 [项目首页](../../README.md)。旧服务和演示在 `legacy/python/`，网页在 `src/main/resources/static/`，旧测试命令以 `tests/python/` 为工作目录。历史截图与结果仅对应当时版本，旧页面流程未适配 4.4.1。
+
 想象晚上练琴时，孩子只想让你听听刚学会的两小节。她可以从任务里点「陪我一下 → 听我弹一段」。你在电脑上看见邀请，能说现在、晚点或今天不方便。两个人都愿意记下这次陪伴，就各自确认一次。她可以独立完成打卡，无需录下客厅的声音。
 
 用户视角是基于需求的设计判断。没有招募孩子或家庭试用，便利性以可观察的操作、尺寸和状态描述。20 轮是连续的代码迭代，每轮运行 JS 语法检查和 Python 编译，集中执行功能回归。没有把 20 轮当成 20 次完整用户研究。
@@ -31,7 +33,7 @@
 
 [手机](screenshots/phone.png) · [平板](screenshots/ipad.png) · [电脑](screenshots/desktop.png) · [专注](screenshots/timer.png) · [编辑](screenshots/editor.png) · [足迹](screenshots/history.png)
 
-[命令输出](verification.txt) · [运行指南](README.md) · [验收条件](ACCEPTANCE.md) · [已有产品的机制与资料](DESIGN.md)
+[命令输出](../reports/verification.txt) · [运行指南](../../README.md) · [验收条件](ACCEPTANCE.md) · [已有产品的机制与资料](../DESIGN.md)
 
 以下为各轮工作文件拼接内容的 SHA-256 前 12 位，供区分检查点。前 19 轮按 index.html、style.css、app.js、model.py、server.py 顺序，第 20 轮另含 demo.py。仅最后版本随包交付。这些标识不能用于还原中间版本。
 

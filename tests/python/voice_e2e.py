@@ -1,4 +1,5 @@
 """Synthetic browser APIs, fake bytes and loopback transport only. Never open a real microphone."""
+from browser_wait import wait_until
 from playwright.sync_api import sync_playwright,expect
 from pathlib import Path
 import tempfile,base64
@@ -107,7 +108,7 @@ def run(browser,j,m):
     assert a.evaluate('localCount')==1 and len(m.audio)==2 and len(m.calls)==1
     a.click('#record');click(a,'关闭')
     expect(a.locator('dialog')).to_be_hidden()
-    a.wait_for_function('stopped>=4')
+    wait_until(a, '()=>window.stopped>=4')
     print('PASS transcription failure cleared clip, simulated strictly local recognition, close stops tracks, no silent retry')
     a.evaluate("()=>{window.SpeechRecognition=window.webkitSpeechRecognition=undefined;window.MediaRecorder=undefined}")
     click(a,'＋ 新约定');a.click('#toggleVoice')

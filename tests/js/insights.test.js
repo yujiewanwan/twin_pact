@@ -1,7 +1,7 @@
 'use strict';
 const test=require('node:test');
 const assert=require('node:assert/strict');
-const I=require('./insights.js');
+const I=require('../../src/main/resources/static/insights.js');
 const plan={state:'active',title:'虚构 20 分钟',id:1,who:0,time:'18:30',days:[0,1,2,3,4,5,6],every:0,records:{}};
 const s={day:'2026-01-05',me:0,clock:'18:21',stamp:1000,tasks:[plan]};
 const slots=(t,day)=>t.days.includes((new Date(day).getUTCDay()+6)%7)?[t.time]:[];

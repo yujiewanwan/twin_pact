@@ -174,7 +174,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path not in FILES:
             return self.send(404,b'{}')
         file,mime = FILES[self.path]
-        self.send(200,Path(__file__).with_name(file).read_bytes(),mime)
+        self.send(200,(Path(__file__).resolve().parents[2]/'src/main/resources/static'/file).read_bytes(),mime)
 
     def do_POST(self):
         try:

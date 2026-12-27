@@ -1,4 +1,5 @@
 """Synthetic contract tests against the packaged Java service, no external calls."""
+from repo_paths import TARGET
 import os, subprocess, tempfile, socket, time, unittest, sys
 from pathlib import Path
 from playwright.sync_api import sync_playwright
@@ -6,7 +7,7 @@ import test_pact, test_companion, test_v2, race
 from fake_model import fixture
 
 class Java:
-    jar='target/twin-pact-4.4.1.jar'
+    jar=TARGET / 'twin-pact-4.4.1.jar'
     restart_for_model=True
     def __init__(self,tmp):
         self.path=tmp+'/test.sqlite'

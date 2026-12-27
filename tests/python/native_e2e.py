@@ -1,4 +1,5 @@
 """4.4 AI-only journey, two separate cookie jars, fake model and synthetic image."""
+from repo_paths import screenshot
 import tempfile,json,io
 from pathlib import Path
 from PIL import Image
@@ -124,7 +125,7 @@ def run(browser,j,m):
     assert approve(b,got['preview'])==409 and approve(a,got['preview'],title='替换')==400
     for w in (320,390,768,1280):
         a.set_viewport_size(dict(width=w,height=900));fits(a)
-        if w==390:a.screenshot(path='screenshots/441-chat.png',animations='disabled')
+        if w==390:a.screenshot(path=screenshot('441-chat.png'),animations='disabled')
     assert turn('这周三休息')['ask']=='days'
     expect(a.locator('#confirmPlan')).to_be_hidden()
     assert turn('只在周一和周五')['draft']['time']=='19:30'
@@ -136,7 +137,7 @@ def run(browser,j,m):
     assert not api(b,'status')['tasks']
     expect(a.locator('#chatPlan')).to_contain_text('Asia/Shanghai')
     expect(a.locator('#chatDates li')).not_to_have_count(0)
-    a.screenshot(path='screenshots/441-preview.png',animations='disabled')
+    a.screenshot(path=screenshot('441-preview.png'),animations='disabled')
     print('PASS real Spring AI message structure via loopback, transcript bounds, clarification, compound, one-off, repeat guard, dates, reward, no writes, four widths')
     a.fill('#chatInput','修改中')
     expect(a.locator('#confirmPlan')).to_be_hidden()

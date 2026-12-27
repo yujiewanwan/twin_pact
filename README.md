@@ -1,12 +1,37 @@
 # Twin Pact 4.4.1 · 聊天创建和调整双人约定
 
-[Mac 试用与数据说明](MAC-4.4.1.md) · [离线验收](verification-4.4.1.txt) · [手机视口](screenshots/441-chat.png) · [电脑视口](screenshots/441-preview.png)
+[Mac 隔离预览与 AI 配置](docs/MAC-4.4.1.md) · [设计依据](docs/DESIGN.md) · [离线验收脚本](verify-441.sh)
+
+## 启动
+
+后端只运行 Java 21。用 JDK 21 与 Maven 构建一次，随后可以单独运行 JAR。已有依赖缓存时，在仓库根目录运行以下命令。新目录用于隔离试用数据。
+
+```sh
+mvn -o package && trial=$(mktemp -d) && java -jar target/twin-pact-4.4.1.jar \
+  --server.address=127.0.0.1 --server.port=8441 --pact.database="$trial/trial.sqlite" \
+  --pact.model.provider=local --pact.model.port=0
+```
+
+浏览器打开 http://127.0.0.1:8441/ 。本示例关闭 AI，只能体验无需模型的功能。创建约定需另按 Mac 指南配置。网页由 Spring Boot 提供，浏览器执行 JavaScript。启动 JAR 无需 Node、Python 或另一个网页服务。
+
+## 目录
+
+| 路径 | 用途 |
+| --- | --- |
+| [src/main/java/pact](src/main/java/pact) | Spring Boot 入口 TwinPact、业务、SQLite、Spring AI |
+| [src/main/resources](src/main/resources) | 应用配置和数据库结构。static 下的 HTML、CSS、JS 与插图打包到 JAR |
+| [src/test/java/pact](src/test/java/pact) | Maven 运行的 Java 测试 |
+| [tests](tests) | js 放浏览器计算逻辑测试，python 放假服务、接口、浏览器和迁移验证 |
+| [legacy/python](legacy/python) | 旧实现和演示，供迁移测试和历史参考 |
+| [docs](docs) | 使用指南、设计、历史说明和报告 |
+
+完整验收仍从根目录执行 `sh verify-441.sh`。它检查 JAR 中的资源与源码是否一致，生成的截图写到 `target/screenshots/`。旧版按钮与当前界面不同，历史浏览器脚本不属于正式验收。
 
 Java 21、Spring Boot、Spring AI 1.1.2、SQLite 和同源网页。请使用本版本 JAR，历史 Python 服务、单文件演示和旧验收脚本不支持新的创建协议。此前文档和截图仅作历史记录。启动参数和独立数据库示例见 Mac 说明。
 
 ## 4.4.1 改期核对
 
-[查看周三预览](screenshots/441-wednesday.png)。已有日程的一轮修改按整体核对。替换全部星期、移动其中一天、新增和排除分别核对，时间相对上一版计算。若日期有歧义、模型漏改或多改了字段，保留原稿和条款并追问。明确改动需要重新说全，上一轮待澄清的改动不会在下一轮偷偷生效。模型仍不可缺少。
+离线验收生成周三预览图 `target/screenshots/441-wednesday.png`。已有日程的一轮修改按整体核对。替换全部星期、移动其中一天、新增和排除分别核对，时间相对上一版计算。若日期有歧义、模型漏改或多改了字段，保留原稿和条款并追问。明确改动需要重新说全，上一轮待澄清的改动不会在下一轮偷偷生效。模型仍不可缺少。
 
 ## 创建与改期
 
@@ -25,7 +50,7 @@ Java 21、Spring Boot、Spring AI 1.1.2、SQLite 和同源网页。请使用本�
 sh verify-441.sh
 ```
 
-脚本不安装软件，使用 Maven 离线构建和临时数据库。edit_e2e.py 逐轮比对假模型收到的内容、模拟输出、后端、浏览器与伙伴状态，模拟模型故障、处理成功后响应丢失、双击和越权。可另放旧 JAR 至 target/twin-pact-4.4.0.jar，执行 `env -u OPENAI_API_KEY python3 edit_e2e.py --before` 重现旧版异常。native_e2e.py 检验真实 JAR、浏览器、双人审批、假模型和发送范围。voice_e2e.py 用模拟浏览器语音接口和假音频验证授权及禁用分支。VoiceTest 在内存里拦截官方端点请求。java_verify.py 通过聊天创建虚构前置记录，再检查 HTTP 权限、媒体和同步。migration_check.py 在一次性数据库中检查历史数据重启与读取。旧 live_insights.py 涉及真实外部服务，不属于本轮验收，旧创建页的测试脚本仅适用于旧版本。
+以下 Python 文件都在 `tests/python/`。脚本不安装软件，使用 Maven 离线构建和临时数据库。edit_e2e.py 逐轮比对假模型收到的内容、模拟输出、后端、浏览器与伙伴状态，模拟模型故障、处理成功后响应丢失、双击和越权。可另放旧 JAR 至 target/twin-pact-4.4.0.jar，执行 `env -u OPENAI_API_KEY python3 tests/python/edit_e2e.py --before` 重现旧版异常。native_e2e.py 检验真实 JAR、浏览器、双人审批、假模型和发送范围。voice_e2e.py 用模拟浏览器语音接口和假音频验证授权及禁用分支。VoiceTest 在内存里拦截官方端点请求。java_verify.py 通过聊天创建虚构前置记录，再检查 HTTP 权限、媒体和同步。migration_check.py 在一次性数据库中检查历史数据重启与读取。旧 live_insights.py 涉及真实外部服务，不属于本轮验收，旧创建页的测试脚本仅适用于旧版本。
 
 ## Java 实现
 

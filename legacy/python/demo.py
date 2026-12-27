@@ -1,11 +1,12 @@
 """Build the standalone, synthetic role-play demo in the current directory."""
 from pathlib import Path
 import base64
-art='data:image/png;base64,'+base64.b64encode(Path('valley.png').read_bytes()).decode()
-html=Path('index.html').read_text().replace('<link rel="stylesheet" href="/style.css">','<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; img-src data:; script-src \'unsafe-inline\'; style-src \'unsafe-inline\'; form-action \'none\'"><style>'+Path('style.css').read_text().replace('/valley.png',art)+'#account{display:none}#demoBar{margin-bottom:14px}#demoBar small{flex:1;min-width:155px}</style>')
+WEB=Path(__file__).resolve().parents[2]/'src/main/resources/static'
+art='data:image/png;base64,'+base64.b64encode((WEB/'valley.png').read_bytes()).decode()
+html=(WEB/'index.html').read_text().replace('<link rel="stylesheet" href="/style.css">','<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; img-src data:; script-src \'unsafe-inline\'; style-src \'unsafe-inline\'; form-action \'none\'"><style>'+(WEB/'style.css').read_text().replace('/valley.png',art)+'#account{display:none}#demoBar{margin-bottom:14px}#demoBar small{flex:1;min-width:155px}</style>')
 html=html.replace('<main>','<main><div class="row" id="demoBar"><small>离线演示 · 虚构数据 · 刷新重置<br>仅体验操作，请勿输入真实信息</small><button id="switch" class="soft"></button></div>')
-html=html.replace('<script src="/insights.js"></script>','<script>'+Path('insights.js').read_text()+'</script>')
-js=Path('app.js').read_text()
+html=html.replace('<script src="/insights.js"></script>','<script>'+(WEB/'insights.js').read_text()+'</script>')
+js=(WEB/'app.js').read_text()
 demo="""
 const example=(id,title,who,time)=>({id,title,who,time,days:[0,1,2,3,4,5,6],every:0,start:'2026-06-10',state:'active',author:1-who,records:{},rewards:{},missed:'一起商量，可以补做或调整',reward:''});
 const walk={...example(1,'起来走一走 · 2 分钟',0,'09:00'),every:60,until:'17:00',lunch:true};

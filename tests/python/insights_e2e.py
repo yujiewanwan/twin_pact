@@ -1,4 +1,5 @@
 """Synthetic multi-day records in an isolated SQLite file and a loopback model fixture."""
+from repo_paths import screenshot
 from datetime import date, timedelta
 import json, sqlite3, tempfile
 from pathlib import Path
@@ -55,7 +56,7 @@ def run(browser, java, model):
         fits(a)
     a.set_viewport_size(dict(width=390,height=900))
     a.locator('dialog').evaluate('x=>x.scrollTop=0')
-    a.screenshot(path='screenshots/weekly.png')
+    a.screenshot(path=screenshot('weekly.png'))
     model.selection={'choice':0,'action':2}
     click(a,'调整本机提醒')
     choose(a)
@@ -81,7 +82,7 @@ def run(browser, java, model):
     expect(a.locator('#options')).to_contain_text('AI 建议选')
     expect(a.locator('[name=time]')).to_have_value('19:00')
     a.locator('#arrange').evaluate('e=>e.scrollIntoView({block:"start"})')
-    a.screenshot(path='screenshots/arrange.png')
+    a.screenshot(path=screenshot('arrange.png'))
     a.locator('[data-slot]').first.click()
     assert a.input_value('[name=time]')!='19:00'
     model.selection={'choice':0,'action':1,'op':'done'}

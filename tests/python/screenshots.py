@@ -1,4 +1,6 @@
 """Repeatable UI evidence from a synthetic pair on an isolated loopback server."""
+from browser_wait import wait_until
+from repo_paths import LEGACY, TARGET
 import argparse
 from datetime import datetime
 from pathlib import Path
@@ -21,8 +23,8 @@ def api(page,op,**data):
 
 
 def shoot(page,path):
-    page.wait_for_function("()=>document.fonts.status==='loaded'")
-    page.wait_for_function("()=>document.querySelector('#msg').hidden")
+    wait_until(page, "()=>document.fonts.status==='loaded'")
+    wait_until(page, "()=>document.querySelector('#msg').hidden")
     fits(page)
     info=page.evaluate("""()=>{
       const els=[...document.querySelectorAll('button,summary,.days span')].filter(e=>e.offsetWidth);
@@ -89,7 +91,7 @@ def run(browser,url,clock,out):
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser()
-    parser.add_argument('--out',type=Path,default=Path('screenshots'))
+    parser.add_argument('--out',type=Path,default=TARGET / 'screenshots')
     out=parser.parse_args().out
     out.mkdir(parents=True,exist_ok=True)
     with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw, patch('server.time') as clock:

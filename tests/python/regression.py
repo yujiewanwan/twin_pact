@@ -1,4 +1,6 @@
 """Additional browser scenarios: device layouts, media, midday break, delayed refresh."""
+from browser_wait import wait_until
+from repo_paths import LEGACY
 import tempfile
 import threading
 from datetime import datetime
@@ -62,7 +64,7 @@ def run(browser,url,clock):
             click(a,'分享片段并完成打卡')
             expect(a.locator('dialog')).not_to_be_visible(timeout=10000)
             click(b,'查看'+label)
-            b.wait_for_function("()=>document.querySelector('dialog .evidence')?.readyState>=1")
+            wait_until(b, "()=>document.querySelector('dialog .evidence')?.readyState>=1")
             assert b.locator('dialog .evidence').evaluate('e=>e.duration>0')
             assert b.locator('dialog .evidence').evaluate("async e=>{await e.play();return !e.paused}")
             fits(b)

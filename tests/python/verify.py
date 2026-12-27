@@ -1,4 +1,5 @@
 """One reproducible, offline acceptance run. Stop on failure, retain output."""
+from repo_paths import TARGET, WEB
 import platform
 import subprocess
 import sys
@@ -8,10 +9,11 @@ from importlib.metadata import version
 ROOT=Path(__file__).resolve().parent
 if __name__=='__main__':
     py=sys.executable
-    steps=[['node','--check','app.js'],[py,'-m','unittest','-v'],
+    steps=[['node','--check',str(WEB / 'app.js')],[py,'-m','unittest','-v'],
            [py,'-S','-m','unittest','-v']]+[[py,'-u',file+'.py']
                     for file in ('race','e2e','regression','companion_e2e','screenshots')]
-    with (ROOT/'verification.txt').open('w',encoding='utf8') as file:
+    TARGET.mkdir(exist_ok=True)
+    with (TARGET/'verification.txt').open('w',encoding='utf8') as file:
         def emit(line):
             print(line,flush=True)
             print(line,file=file,flush=True)

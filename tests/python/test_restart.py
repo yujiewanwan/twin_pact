@@ -1,4 +1,5 @@
 """Start the real CLI twice without third-party packages. Only synthetic data."""
+from repo_paths import LEGACY
 import http.client
 import json
 from pathlib import Path
@@ -30,7 +31,7 @@ class Restart(unittest.TestCase):
                 connection.close()
                 return body
             for run in range(2):
-                cmd=[sys.executable,'-S',str(Path(__file__).with_name('server.py').resolve()),
+                cmd=[sys.executable,'-S',str(LEGACY / 'server.py'),
                      '--port',str(port)]
                 with subprocess.Popen(cmd,cwd=tmp) as process:
                     try:

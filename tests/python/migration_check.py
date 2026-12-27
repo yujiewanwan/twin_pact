@@ -1,4 +1,5 @@
 """Offline handover and restart test. Both apps use a disposable synthetic DB."""
+from repo_paths import LEGACY
 import tempfile, threading
 from java_verify import Java
 from server import make_server

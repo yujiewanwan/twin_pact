@@ -1,4 +1,6 @@
 """Use against v1 (--legacy) and current. Hold an older status read across a commit."""
+from browser_wait import wait_until
+from repo_paths import LEGACY
 import argparse
 import io
 import tempfile
@@ -50,9 +52,9 @@ def photo_race(browser,url,legacy,create_plan=None):
     if not legacy:
         # Capture a real older snapshot before writing. Release it AFTER success.
         b.evaluate("()=>document.dispatchEvent(new Event('visibilitychange'))")
-        b.wait_for_function("()=>!!gates.status")
+        wait_until(b, "()=>!!gates.status")
     click(b,'分享图片并完成打卡')
-    b.wait_for_function('()=>!!gates.done')
+    wait_until(b, '()=>!!gates.done')
     # Trigger the same status refresh as returning from another tab.
     b.evaluate("()=>document.dispatchEvent(new Event('visibilitychange'))")
     b.wait_for_timeout(450)
@@ -72,7 +74,7 @@ def photo_race(browser,url,legacy,create_plan=None):
     assert first.get_by_text('查看图片').is_visible()
     assert not first.get_by_text('我完成了').count()
     b.evaluate("()=>{window.fetch=window.originalFetch;gates.status?.()}")
-    b.wait_for_function('()=>!polling')
+    wait_until(b, '()=>!polling')
     assert first.get_by_text('查看图片').is_visible()
     expect(a.get_by_text('查看图片')).to_be_visible(timeout=9000)
     print('PASS: image only, card updated before toast, stale poll ignored, partner refreshed without reload')
