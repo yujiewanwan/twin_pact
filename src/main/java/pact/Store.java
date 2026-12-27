@@ -1,7 +1,7 @@
 package pact;
 
-import com.fasterxml.jackson.databind.*;
-import com.fasterxml.jackson.databind.node.*;
+import tools.jackson.databind.*;
+import tools.jackson.databind.node.*;
 import org.springframework.stereotype.Component;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ClassPathResource;
@@ -96,7 +96,7 @@ final class Store {
         String ref=text(d,"requestId",32);
         valid(ref.matches("[0-9a-f]{32}"));
         var sorted=new TreeMap<String,JsonNode>();
-        d.fields().forEachRemaining(e->sorted.put(e.getKey(),e.getValue()));
+        d.properties().forEach(e->sorted.put(e.getKey(),e.getValue()));
         String hash=digest(obj().setAll(sorted).toString());
         int inserted=update(db,"INSERT OR IGNORE INTO receipts VALUES(?,?,?,?,?)",id,me,ref,hash,stamp);
         if(inserted==1)return false;
@@ -137,7 +137,7 @@ final class Store {
                     check(names.get(1).isNull(),409,"已配对");
                     String name=text(d,"name",12);
                     valid(!name.isBlank()&&!name.equals(names.get(0).asText()));
-                    names.set(1,TextNode.valueOf(name));me=1;
+                    names.set(1,StringNode.valueOf(name));me=1;
                 }
                 update(db,"DELETE FROM invites WHERE hash=?",key);
             }

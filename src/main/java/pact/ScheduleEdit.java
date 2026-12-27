@@ -1,6 +1,6 @@
 package pact;
 
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.node.ObjectNode;
 import java.util.*;
 import java.util.regex.Pattern;
 import static pact.Rules.*;
@@ -42,10 +42,33 @@ final class ScheduleEdit {
         var parts=normalized.split("[,;。]+(?![一二三四五六日](?:[,、]|$))");
         boolean multiple=parts.length>1;
         boolean keepTime=false,keepLength=false;
+        List<Integer> rejected=List.of();
+        String title=prior.path("title").asText("").replaceAll("\\s","");
+        // Permit an actor to restate exactly the existing activity, in any
+        // clause. Never swallow a changed activity, negation or extra words.
+        var actor=Pattern.compile("^(?:由)?(我自己|我本人|本人|我|伙伴|对方)(?:来)?(?:"+Pattern.quote(title)+")?$");
+        String actorSeen=null;
         var next=prior.deepCopy();
         boolean daySeen=false,lengthSeen=false,timeSeen=false,unknown=false,recognized=false;
         for(String part:parts){
             if(part.isEmpty()||part.matches("(其他|其余|其它)不变"))continue;
+            var subject=actor.matcher(part);
+            if(subject.matches()){
+                String who=subject.group(1).matches("伙伴|对方")?"partner":"me";
+                if(actorSeen!=null&&!actorSeen.equals(who))unknown=true;
+                next.put("who",who);
+                actorSeen=who;
+                recognized=true;
+                continue;
+            }
+            var negative=WeekdayEdit.rejected(part);
+            if(!negative.isEmpty()){
+                if(!rejected.isEmpty())unknown=true;
+                rejected=negative;
+                continue;
+            }
+            if(part.matches("(?:应该是|是)(?:每?周|工作日|每天).*"))
+                part=part.replaceFirst("^(?:应该是|是)","改为");
             if(part.matches("(开始)?时间(保持)?(不变|照旧)")){keepTime=true;continue;}
             if(part.matches("时长(保持)?(不变|照旧)")){keepLength=true;continue;}
             if(part.matches(".*(?:还是|或者|也许|可能|待定|大概|或|[?？]).*")&&
@@ -94,6 +117,11 @@ final class ScheduleEdit {
                 next.remove("duration");
                 lengthSeen=true;
             }else unknown=true;
+        }
+        if(!rejected.isEmpty()){
+            // Negative examples only constrain an explicit positive replacement.
+            if(!daySeen||!next.has("days"))unknown=true;
+            for(var day:next.path("days"))if(rejected.contains(day.intValue()))unknown=true;
         }
         if(keepTime&&timeSeen||keepLength&&lengthSeen)unknown=true;
         if(!recognized||(!multiple&&unknown))return null;

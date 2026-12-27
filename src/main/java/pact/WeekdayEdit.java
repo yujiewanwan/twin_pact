@@ -1,7 +1,7 @@
 package pact;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ObjectNode;
 import java.util.*;
 import java.util.regex.Pattern;
 import static pact.Rules.*;
@@ -22,6 +22,45 @@ record WeekdayEdit(boolean handled, List<Integer> days) {
         if(token.equals("每天"))return List.of(0,1,2,3,4,5,6);
         return token.chars().map(WEEK::indexOf).filter(n->n>=0).distinct().sorted().boxed().toList();
     }
+    // Only a single explicit weekly list provides evidence for interpreting
+    // model numbering. A frequency, range or second list is not such evidence.
+    // Leave an adjacent Chinese clock hour intact (周一五点, 周一三五七点).
+    private static final Pattern LIST=Pattern.compile("每?周[一二三四五六日](?:[、,和及]?周?[一二三四五六日](?!点))*");
+    private static final Pattern NEGATED=Pattern.compile("^(?:而)?不是(?:每)?"+DAY+"$");
+    static List<Integer> rejected(String part){
+        var m=NEGATED.matcher(part);
+        return m.matches()?indices(m.group(1)):List.of();
+    }
+    private static String normalized(String input){
+        return java.text.Normalizer.normalize(input,java.text.Normalizer.Form.NFKC)
+            .replaceAll("\\s","").replaceAll("星期|礼拜","周").replace("周天","周日");
+    }
+    static String withoutWeekdays(String input){
+        return LIST.matcher(normalized(input)).replaceAll(" ");
+    }
+    static List<Integer> stated(String input){
+        String s=normalized(input);
+        var m=LIST.matcher(s);
+        if(!m.find()||s.substring(m.end()).matches("^(次|天|回|到|至|[-~—]).*"))return List.of();
+        String rest=s.substring(0,m.start())+s.substring(m.end());
+        if(rest.matches(".*(周|工作日|每天|不|除|休息|还是|或者|或|改|换|加|取消|跳过|隔|本次|今天|明天).*"))return List.of();
+        return indices(m.group());
+    }
+
+    // Accept a different numbering convention only if the *entire* model
+    // set agrees with the independently stated set. Never invent missing days.
+    static boolean canonicalize(ObjectNode patch,List<Integer> expected){
+        if(expected.isEmpty()||!patch.has("days"))return true;
+        var days=patch.get("days");
+        valid(days.isArray()&&!days.isEmpty()&&days.size()<=7);
+        var proposed=new TreeSet<Integer>();
+        for(var n:days)valid(n.isInt()&&n.intValue()>=0&&n.intValue()<=7&&proposed.add(n.intValue()));
+        if(!List.copyOf(proposed).equals(expected)&&
+           !proposed.stream().map(n->n-1).toList().equals(expected))return false;
+        expected.forEach(patch.putArray("days")::add);
+        return true;
+    }
+
     static WeekdayEdit resolve(String input,JsonNode prior){
         String s=input.replaceAll("[\\s，。！!]","").replaceAll("星期|礼拜","周").replace("周天","周日")
             .replaceFirst("^(?:请|帮我)","").replaceFirst("(?:其他|其它|其余)不变$","").replaceAll("每周(?=[一二三四五六日])","周");

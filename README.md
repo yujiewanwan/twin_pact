@@ -4,7 +4,7 @@
 
 ## 启动
 
-后端只运行 Java 21。用 JDK 21 与 Maven 构建一次，随后可以单独运行 JAR。已有依赖缓存时，在仓库根目录运行以下命令。新目录用于隔离试用数据。
+后端只运行 Java 21。用 JDK 21 与 Maven 构建一次，随后可以单独运行 JAR。已有新版依赖缓存时，在仓库根目录运行以下命令。首次构建如缺少缓存，允许访问 Maven Central 时将 `mvn -o package` 改为 `mvn package`。新目录用于隔离试用数据。
 
 ```sh
 mvn -o package && trial=$(mktemp -d) && java -jar target/twin-pact-4.4.1.jar \
@@ -27,7 +27,7 @@ mvn -o package && trial=$(mktemp -d) && java -jar target/twin-pact-4.4.1.jar \
 
 完整验收仍从根目录执行 `sh verify-441.sh`。它检查 JAR 中的资源与源码是否一致，生成的截图写到 `target/screenshots/`。旧版按钮与当前界面不同，历史浏览器脚本不属于正式验收。
 
-Java 21、Spring Boot、Spring AI 1.1.2、SQLite 和同源网页。请使用本版本 JAR，历史 Python 服务、单文件演示和旧验收脚本不支持新的创建协议。此前文档和截图仅作历史记录。启动参数和独立数据库示例见 Mac 说明。
+Java 21、Spring Boot 4.2.1、Spring AI 2.1.1、OpenAI SDK 5.12.1、SQLite JDBC 3.55.0.0 和同源网页。详见[升级说明](docs/dependencies.md)与[完整版本清单](docs/dependency-versions.csv)。请使用本版本 JAR，历史 Python 服务、单文件演示和旧验收脚本不支持新的创建协议。此前文档和截图仅作历史记录。启动参数和独立数据库示例见 Mac 说明。
 
 ## 4.4.1 改期核对
 

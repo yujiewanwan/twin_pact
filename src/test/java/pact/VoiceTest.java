@@ -16,7 +16,7 @@ class VoiceTest {
             @Override protected ClientHttpResponse executeInternal(){
                 assertEquals("https://api.openai.com/v1/audio/transcriptions",getURI().toString());
                 assertEquals(HttpMethod.POST,getMethod());
-                assertTrue(getHeaders().containsKey(HttpHeaders.AUTHORIZATION));
+                assertTrue(getHeaders().containsHeader(HttpHeaders.AUTHORIZATION));
                 assertTrue(getHeaders().getContentType().isCompatibleWith(MediaType.MULTIPART_FORM_DATA));
                 String body=getBodyAsString();
                 for(String part:new String[]{"voice.webm","gpt-4o-mini-transcribe","name=\"language\"","name=\"file\""})

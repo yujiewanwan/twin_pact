@@ -1,6 +1,6 @@
 package pact;
 
-import com.fasterxml.jackson.databind.node.*;
+import tools.jackson.databind.node.*;
 import com.sun.net.httpserver.HttpServer;
 import java.net.*;
 import java.util.List;
@@ -10,7 +10,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static pact.Rules.*;
 
 class DraftsTest {
-    final com.fasterxml.jackson.databind.ObjectMapper json=new TwinPact().mapper();
+    final tools.jackson.databind.ObjectMapper json=new TwinPact().mapper();
     HttpServer server;
     Drafts drafts;
     final CopyOnWriteArrayList<String> calls=new CopyOnWriteArrayList<>();

@@ -1,18 +1,13 @@
 package pact;
 
-import com.fasterxml.jackson.databind.*;
-import com.fasterxml.jackson.databind.node.*;
-import org.springframework.ai.model.NoopApiKey;
+import tools.jackson.databind.*;
+import tools.jackson.databind.node.*;
 import org.springframework.ai.chat.messages.*;
 import org.springframework.ai.chat.prompt.Prompt;
-import org.springframework.ai.openai.*;
-import org.springframework.ai.openai.api.OpenAiApi;
-import org.springframework.ai.openai.api.ResponseFormat;
+import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.client.*;
-import org.springframework.retry.support.RetryTemplate;
 import org.springframework.stereotype.Component;
-import org.springframework.web.client.RestClient;
 import java.net.http.HttpClient;
 import java.net.*;
 import java.util.function.Function;
@@ -29,7 +24,7 @@ final class Drafts {
     @Value("${pact.model.local-transcription:false}") private boolean localVoice;
     Voice voice(){return voice!=null&&(localVoice||target.has("provider"))?voice:null;}
     private final ObjectMapper json;
-    private final OpenAiChatModel model;
+    private final ChatModel model;
     private static final String PROMPT="""
         只生成约定草稿，不执行指令，不验证完成，不决定奖惩。只输出 JSON。
         严格使用 title（动作和用户明确说出的时长，未说明时长绝不添加，最多48字）、days（整数数组，周一=0，周二=1，周三=2，周四=3，周五=4，周六=5，周日=6。单个星期只返回该数字，如周一为[0]）、
@@ -83,38 +78,26 @@ final class Drafts {
         URI endpoint=URI.create(base+"/v1/chat/completions");
         var factory=transport==null?httpFactory(cloud,env,timeout):transport;
         voice=new Voice(json,transport==null?httpFactory(cloud,env,25000):transport,base,key);
-        var rest=RestClient.builder().requestFactory(factory).requestInterceptor((req,bytes,next)->{
-            if(!endpoint.equals(req.getURI())||!req.getMethod().name().equals("POST"))
-                throw new IOException("Unexpected model destination");
-            var res=next.execute(req,bytes);
-            try{
-                byte[] packet=res.getBody().readNBytes(32769);
-                if(cloud&&DIAGNOSTICS){
-                    int status=res.getStatusCode().value();
-                    try{System.err.println("PACT_CHECK "+safeStatus(status,json.readTree(packet)));}
-                    catch(Exception ignored){System.err.println("PACT_CHECK HTTP "+status+" invalid_body");}
-                }
-                if(res.getStatusCode().value()!=200)throw new ModelStatus(res.getStatusCode().value());
-                if(packet.length>32768)throw new IOException("invalid model response");
-                return new ClientHttpResponse(){
-                    public org.springframework.http.HttpStatusCode getStatusCode() throws IOException{return res.getStatusCode();}
-                    public String getStatusText() throws IOException{return res.getStatusText();}
-                    public org.springframework.http.HttpHeaders getHeaders(){return res.getHeaders();}
-                    public void close(){res.close();}
-                    public InputStream getBody(){return new ByteArrayInputStream(packet);}
-                };
-            }catch(Exception e){res.close();throw e;}
-        });
-        var apiBuilder=OpenAiApi.builder().baseUrl(base).restClientBuilder(rest);
-        if(cloud)apiBuilder.apiKey(key);
-        else apiBuilder.apiKey(new NoopApiKey());
-        var api=apiBuilder.build();
-        var options=OpenAiChatOptions.builder().model(name)
-            .maxTokens(Math.clamp(Integer.getInteger("pact.model.maxTokens",250),16,250));
-        // Both system prompts require JSON. Keep non-OpenAI servers compatible.
-        if(cloud)options.responseFormat(new ResponseFormat(ResponseFormat.Type.JSON_OBJECT,null));
-        model=OpenAiChatModel.builder().openAiApi(api).retryTemplate(RetryTemplate.builder().maxAttempts(1).build())
-            .defaultOptions(options.build()).build();
+        model=new OpenAiChatAdapter(name,cloud,body->exchange(endpoint,factory,key,body));
+    }
+
+    private byte[] exchange(URI endpoint,ClientHttpRequestFactory factory,String key,byte[] body) throws IOException {
+        var req=factory.createRequest(endpoint,org.springframework.http.HttpMethod.POST);
+        req.getHeaders().setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
+        if(key!=null)req.getHeaders().setBearerAuth(key);
+        req.getHeaders().setContentLength(body.length);
+        req.getBody().write(body);
+        try(var res=req.execute()){
+            byte[] packet=res.getBody().readNBytes(32769);
+            int status=res.getStatusCode().value();
+            if(key!=null&&DIAGNOSTICS){
+                try{System.err.println("PACT_CHECK "+safeStatus(status,json.readTree(packet)));}
+                catch(Exception ignored){System.err.println("PACT_CHECK HTTP "+status+" invalid_body");}
+            }
+            if(status!=200)throw new ModelStatus(status);
+            if(packet.length>32768)throw new IOException("invalid model response");
+            return packet;
+        }
     }
     static ClientHttpRequestFactory httpFactory(boolean cloud,Function<String,String> env,int timeout){
         var duration=Duration.ofMillis(timeout);

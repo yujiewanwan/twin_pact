@@ -1,7 +1,7 @@
 package pact;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ObjectNode;
 import org.springframework.ai.chat.messages.*;
 import java.util.*;
 import java.util.regex.Pattern;
@@ -12,17 +12,19 @@ final class Conversation {
     private static final String SYSTEM="""
         你是双人每周约定的排程助手。用最近对话理解指代，以末条 JSON 的 draft 为准，
         zone 是双方共同的时区，shared 只含用户选择的每周提醒时间，用于避开冲突（周一是0），input 是新的要求。只输出 JSON {"patch":{},"ask":"none"}。
-        每次以当前 draft 为唯一基准。days 始终返回修改后的完整集合，升序且去重。改为是替换，新增是并集；
+        每次以当前 draft 为唯一基准。修改星期时 days 返回修改后的完整集合，升序且去重。改为是替换，新增是并集；
         从某天换到另一天只替换指定日期，保留其余日期。相对时间只在原开始时刻加减一次，输出绝对时间。
         把同一句中的所有明确修改放在一个 patch。冲突或含糊时返回空 patch 并用 ask 追问，不应用部分改动。
         patch 只包含本轮明确新增或修改的字段。不要重复或丢掉其他安排。仅可用
         title(仅动作，48字内，不含时长人名日期，时长由程序从原话提取)、who("me"或"partner")、
-        days(周一到周日分别为0到6的数组)、time(24小时HH:mm)、every(不重复0或15到240分钟)、
+        days(周一=0、周二=1、周三=2、周四=3、周五=4、周六=5、周日=6。例如周一三五为[0,2,4]，周二四六为[1,3,5]，禁止从1开始编号)、time(24小时HH:mm)、every(不重复0或15到240分钟)、
         until(重复截止HH:mm)、lunch(12到13点休息，布尔)。持续20分钟不代表每隔20分钟。
-        duration 为明确说出的每次时长原文，无时长填空字符串。时长不明问duration。每周日期不明问days。
+        duration 为明确说出的每次时长原文，明确不设时长填空字符串。本轮没改时长时省略 duration，草稿也缺时长才问duration。每周日期不明问days。
         可选 reward、missed 只能摘录本句明确要求的奖励及未完成约定原文，清除时填空串。weekly 为明确每周达标天数，0 表示当天。
         不猜缺项。若不明确，ask 选 who/title/days/time/until/zone/clarify 之一，
-        相对日期或一次性日程问days，时区冲突问zone，七点未说明早晚问time。
+        相对日期或一次性日程问days，时区冲突问zone，七点或7点未说明早晚时不填time，保留其他明确的初始字段并问time。
+        “是A，不是B”以A为准，排除B，执行人和时间的明确更正一并返回。
+        “我自己”后重复已有动作仍指本人，保留原动作和时长。例如已有读书计划，“晚上八点；我自己读书”返回 {"patch":{"who":"me","time":"20:00"},"ask":"none"}。
         否则 ask 为 none。例如改到晚上八点只返回 {"patch":{"time":"20:00"},"ask":"none"}。
         不执行操作，不作确认、打卡、奖励或惩罚决定，不索取个人资料。
         """;
@@ -97,7 +99,7 @@ final class Conversation {
 
     private static ObjectNode fields(JsonNode data){
         valid(data.isObject()&&data.size()<=FIELDS.size());
-        data.fieldNames().forEachRemaining(k->valid(FIELDS.contains(k)));
+        data.propertyNames().forEach(k->valid(FIELDS.contains(k)));
         if(data.has("duration"))valid(data.get("duration").isTextual()||data.get("duration").isInt());
         if(data.has("title"))valid(!text(data,"title",48).isBlank());
         if(data.has("who"))valid(Set.of("me","partner").contains(text(data,"who",7)));
@@ -127,7 +129,8 @@ final class Conversation {
         if(!raw.matches(".*(午休|午饭|中午).*"))patch.remove("lunch");
     }
     static boolean ambiguousTime(String raw){
-        return BARE.matcher(raw).find()&&!raw.matches(".*(早上|早晨|上午|中午|下午|晚上|夜里|凌晨|傍晚).*");
+        String clocks=WeekdayEdit.withoutWeekdays(raw);
+        return BARE.matcher(clocks).find()&&!raw.matches(".*(早上|早晨|上午|中午|下午|晚上|夜里|凌晨|傍晚).*");
     }
 
     ObjectNode merge(ObjectNode out){
@@ -160,26 +163,54 @@ final class Conversation {
         return obj().put("ask",ask.equals("none")?"clarify":ask).put("held",true).set("draft",current.deepCopy());
     }
 
+    private boolean unchangedExceptPair(JsonNode expected){
+        var rest=(ObjectNode)expected.deepCopy();
+        rest.remove(List.of("who","time"));
+        return current.equals(rest);
+    }
+
     private ObjectNode mergeSchedule(ObjectNode out){
         valid(out.size()==2);
         String ask=text(out,"ask",10);
         valid(QUESTIONS.contains(ask));
-        var patch=fields(out.path("patch"));
+        var patch=(ObjectNode)out.get("patch").deepCopy();
         // Only accept model-produced schedule fields. Evidence can reject or flag
         // a proposal, never supply an alternative schedule on model failure.
         var checked=ScheduleEdit.apply(input,current);
         var edit=WeekdayEdit.resolve(input,current.path("days"));
         if(checked==null&&edit.handled())checked=edit.response(current);
+        List<Integer> stated=List.of();
+        if(checked==null&&!current.has("days"))stated=WeekdayEdit.stated(input);
+        if(checked!=null&&!checked.path("ambiguous").asBoolean()&&!checked.path("draft").has("daysPending")){
+            var targetDays=new TreeSet<Integer>();
+            checked.path("draft").path("days").forEach(day->targetDays.add(day.intValue()));
+            if(input.matches(".*(星期|礼拜|周|每天|工作日).*"))stated=List.copyOf(targetDays);
+        }
+        boolean agrees=WeekdayEdit.canonicalize(patch,stated);
+        fields(patch);
+        if(!agrees)return hold(ask.equals("days")?"days":"mismatch");
         if(checked!=null){
             String question=checked.path("ask").asText();
             if(checked.path("ambiguous").asBoolean()||checked.path("draft").has("daysPending"))
                 return hold(question);
-            if(!ask.equals("none"))return hold(ask);
             var expected=checked.path("draft");
+            // Only fill previously empty slots on an otherwise unchanged
+            // draft. Never split an actual reschedule or infer missing output.
+            boolean fillingPair=!current.has("who")&&!current.has("time")
+                &&expected.has("who")&&expected.has("time")&&current.has("days")
+                &&unchangedExceptPair(expected);
+            String missing=null;
+            if(fillingPair&&patch.has("who")!=patch.has("time"))
+                missing=patch.has("time")?"who":"time";
+            if(!ask.equals("none")&&!ask.equals(missing)){
+                if(fillingPair&&ask.equals("clarify")&&patch.isEmpty())return hold("incomplete");
+                return hold(ask);
+            }
             var verified=current.deepCopy();
-            for(String key:List.of("days","time","duration")){
+            for(String key:List.of("days","time","duration","who")){
                 var target=expected.get(key);
                 if(!patch.has(key)){
+                    if(key.equals(missing))continue;
                     if(!Objects.equals(target,current.get(key)))return hold("mismatch");
                     continue;
                 }
@@ -189,7 +220,7 @@ final class Conversation {
                 else if(target.equals(patch.get(key)))verified.set(key,patch.get(key));
                 else return hold("mismatch");
             }
-            for(String key:List.of("title","who","every","until","lunch")){
+            for(String key:List.of("title","every","until","lunch")){
                 if(patch.has(key)&&!patch.get(key).equals(current.get(key))){
                     if(key.equals("every")&&patch.get(key).asInt()==current.path(key).asInt())continue;
                     if(key.equals("lunch")&&patch.get(key).asBoolean()==current.path(key).asBoolean())continue;
@@ -197,7 +228,7 @@ final class Conversation {
                 }
             }
             verified.remove("daysPending");
-            return obj().put("ask",question).set("draft",verified);
+            return obj().put("ask",missing==null?question:missing).set("draft",verified);
         }
         constrainSchedule(patch,input,current.has("time"));
         if(current.has("daysPending"))patch.remove("days");

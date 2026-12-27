@@ -2,9 +2,9 @@ package pact;
 
 import java.time.DateTimeException;
 import jakarta.servlet.http.*;
-import com.fasterxml.jackson.databind.*;
-import com.fasterxml.jackson.databind.node.*;
-import com.fasterxml.jackson.core.*;
+import tools.jackson.databind.*;
+import tools.jackson.databind.node.*;
+import tools.jackson.core.*;
 import org.springframework.boot.*;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.web.bind.annotation.*;
@@ -17,8 +17,8 @@ import static pact.Rules.*;
 public class TwinPact {
     public static void main(String[] args){SpringApplication.run(TwinPact.class,args);}
     @Bean ObjectMapper mapper(){
-        return new ObjectMapper().enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
-            .enable(DeserializationFeature.FAIL_ON_READING_DUP_TREE_KEY);
+        return tools.jackson.databind.json.JsonMapper.builder().enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+            .enable(DeserializationFeature.FAIL_ON_READING_DUP_TREE_KEY).build();
     }
     @Bean org.springframework.boot.web.servlet.FilterRegistrationBean<jakarta.servlet.Filter> headers(){
         return new org.springframework.boot.web.servlet.FilterRegistrationBean<>((request,response,chain)->{
@@ -75,7 +75,7 @@ class Api {
     ResponseEntity<JsonNode> problem(Failure ex){
         return ResponseEntity.status(ex.status).body(obj().put("error",ex.getMessage()));
     }
-    @ExceptionHandler({DateTimeException.class,JsonProcessingException.class,IllegalArgumentException.class})
+    @ExceptionHandler({DateTimeException.class,JacksonException.class,IllegalArgumentException.class})
     ResponseEntity<JsonNode> bad(){return problem(new Failure(400,"请检查输入"));}
     @ExceptionHandler(SQLException.class)
     ResponseEntity<JsonNode> busy(){return problem(new Failure(503,"数据库暂不可用，请重试"));}

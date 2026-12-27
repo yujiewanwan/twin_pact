@@ -7,7 +7,7 @@ node --check src/main/resources/static/app.js
 node --test tests/js/insights.test.js
 "${MVN:-mvn}" -o package
 python3 tests/python/check_jar.py
-for suite in edit_e2e native_e2e voice_e2e java_verify migration_check; do
+for suite in weekday_e2e edit_e2e native_e2e voice_e2e java_verify migration_check; do
     echo "$suite"
     python3 -u "tests/python/$suite.py"
 done

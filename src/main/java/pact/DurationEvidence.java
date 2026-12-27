@@ -1,7 +1,7 @@
 package pact;
 
 import java.util.regex.Pattern;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.node.ObjectNode;
 import static pact.Rules.*;
 
 /** Only words supplied by the person may describe a duration. No inference from model text. */

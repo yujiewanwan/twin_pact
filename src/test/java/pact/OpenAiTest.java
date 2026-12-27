@@ -1,6 +1,6 @@
 package pact;
 
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.node.ObjectNode;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.*;
 import org.springframework.http.client.ClientHttpRequestFactory;
@@ -10,7 +10,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static pact.Rules.*;
 
 class OpenAiTest {
-    private final com.fasterxml.jackson.databind.ObjectMapper json=new TwinPact().mapper();
+    private final tools.jackson.databind.ObjectMapper json=new TwinPact().mapper();
     private final AtomicInteger calls=new AtomicInteger();
     // In-memory transport. No external connection or real environment variable access.
     private static final String MARKER="offline-test-marker";

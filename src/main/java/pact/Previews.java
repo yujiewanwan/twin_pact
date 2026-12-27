@@ -2,8 +2,8 @@ package pact;
 
 import java.util.*;
 import java.util.regex.Pattern;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ObjectNode;
 import static pact.Rules.*;
 
 /** Bounded, device-scoped transient snapshots. No audio, chat messages or model credentials. */
@@ -110,7 +110,8 @@ final class Previews {
             }
             shift=offset;
         }else if(!Objects.equals(d.get("time"),expected.get("time")))shift="";
-        if(ask.equals("who")&&d.has("who"))ask="none";
+        boolean held=result.path("held").asBoolean();
+        if(!held&&ask.equals("who")&&d.has("who"))ask="none";
         if(d.has("daysPending"))ask="days";
         if(ask.equals("none")){
             for(String field:List.of("title","who","days","time","duration"))
@@ -121,7 +122,7 @@ final class Previews {
         if(ask.equals("none")&&d.equals(expected)&&prior!=null&&prior.proposal!=null&&terms.equals(prior.terms)&&!raw.matches(".*(保持原样|不变|[0-9]时|[0-9][:：]|点).*"))ask="clarify";
         String id=UUID.randomUUID().toString().replace("-","");
         ObjectNode proposal=null;
-        if(ask.equals("none")){
+        if(!held&&ask.equals("none")){
             var value=terms.deepCopy().put("base",base).put("title",d.get("title").asText()+d.get("duration").asText())
                 .put("who",d.get("who").asText().equals("me")?me:1-me).put("every",d.path("every").asInt());
             for(String k:List.of("days","time","until","lunch","duration"))if(d.has(k))value.set(k,d.get(k));
