@@ -8,6 +8,9 @@ v24.22.3
 $ node --check app.js
 
 $ python -m unittest -v
+test_expire_and_withdraw (test_companion.Companion.test_expire_and_withdraw) ... ok
+test_opt_out (test_companion.Companion.test_opt_out) ... ok
+test_roles_and_isolation (test_companion.Companion.test_roles_and_isolation) ... ok
 test_access (test_pact.Flow.test_access) ... ok
 test_concurrent_join (test_pact.Flow.test_concurrent_join) ... ok
 test_decline_retire (test_pact.Flow.test_decline_retire) ... ok
@@ -33,11 +36,14 @@ test_weekly_monday_makeup (test_v2.Reliability.test_weekly_monday_makeup) ... ok
 test_writes (test_v2.Reliability.test_writes) ... ok
 
 ----------------------------------------------------------------------
-Ran 23 tests in 5.559s
+Ran 26 tests in 6.164s
 
 OK
 
 $ python -S -m unittest -v
+test_expire_and_withdraw (test_companion.Companion.test_expire_and_withdraw) ... ok
+test_opt_out (test_companion.Companion.test_opt_out) ... ok
+test_roles_and_isolation (test_companion.Companion.test_roles_and_isolation) ... ok
 test_access (test_pact.Flow.test_access) ... ok
 test_concurrent_join (test_pact.Flow.test_concurrent_join) ... ok
 test_decline_retire (test_pact.Flow.test_decline_retire) ... ok
@@ -63,12 +69,12 @@ test_weekly_monday_makeup (test_v2.Reliability.test_weekly_monday_makeup) ... ok
 test_writes (test_v2.Reliability.test_writes) ... ok
 
 ----------------------------------------------------------------------
-Ran 23 tests in 4.290s
+Ran 26 tests in 5.272s
 
 OK (skipped=2)
 
 $ python -u race.py
-Before any poll response: 读书 / ✓ 全部完成 / 08:00 · 已打卡 / 本人记录 / 查看图片
+Before any poll response: 读书 / ✓ 全部完成 / 陪我一下 / 08:00 · 已打卡 / 本人记录 / 查看图片
 PASS: image only, card updated before toast, stale poll ignored, partner refreshed without reload
 PASS: 503 retained preview, retry, lost ACK after commit, no duplicate, both pages updated
 
@@ -81,9 +87,15 @@ PASS: synthetic wav opt-in, partner playback, deletion
 PASS: synthetic m4a opt-in, partner playback, deletion
 PASS: clock, calendar, makeup, revision, 9 widths, offline/online
 
+$ python -u companion_e2e.py
+PASS: draft, timed practice with simulated expiry, reload, paired invitation and memory, weekly progress, specific praise and expanded summary
+PASS: offline demo HTML in Chromium, two simulated roles, joint memory and check-in
+
 $ python -u screenshots.py
-screenshots/desktop.png {'width': 1440, 'content': 1440, 'minTarget': [62, 46], 'font': '16px', 'heading': '18px'}
-screenshots/ipad.png {'width': 768, 'content': 768, 'minTarget': [62, 46], 'font': '16px', 'heading': '18px'}
-screenshots/phone.png {'width': 390, 'content': 390, 'minTarget': [48, 46], 'font': '16px', 'heading': '18px'}
-screenshots/editor.png {'width': 768, 'content': 768, 'minTarget': [44, 46], 'font': '16px', 'heading': '18px'}
+screenshots/desktop.png {'width': 1440, 'content': 1440, 'minTarget': [56, 46], 'font': '16px', 'heading': '18px'}
+screenshots/ipad.png {'width': 768, 'content': 768, 'minTarget': [56, 46], 'font': '16px', 'heading': '18px'}
+screenshots/phone.png {'width': 390, 'content': 390, 'minTarget': [50, 46], 'font': '16px', 'heading': '18px'}
+screenshots/timer.png {'width': 768, 'content': 768, 'minTarget': [46, 46], 'font': '16px', 'heading': '18px'}
+screenshots/history.png {'width': 390, 'content': 390, 'minTarget': [50, 46], 'font': '16px', 'heading': '18px'}
+screenshots/editor.png {'width': 768, 'content': 768, 'minTarget': [44, 46], 'font': '16px', 'heading': '17px'}
 All local acceptance commands exited successfully.

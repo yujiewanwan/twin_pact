@@ -114,6 +114,35 @@ def transition(room, me, data, now):
         return
     require(t['state']=='active','尚未生效',409)
     day = string(data,'day',10)
+    if action in ('ask','respond','withdraw','met'):
+        require(day == today and slots(t,day), '邀请仅限今天的任务',409)
+        own = t['who']==me
+        moments = t.setdefault('moments',{})
+        item = moments.get(day)
+        if action == 'ask':
+            require(own,'只能为自己邀请',403)
+            require(not item,'每项每天一次',409)
+            kind = string(data,'kind',12)
+            require(kind in ('listen','quiz','walk','help','share'))
+            moments[day] = dict(kind=kind,status='waiting',votes=[])
+            return
+        require(item and item['status'] in ('waiting','now','later'),'邀请已结束',409)
+        if action == 'withdraw':
+            require(own,'仅发起人可收回',403)
+            item['status']='closed'
+        elif action == 'respond':
+            require(not own,'请伙伴回应',403)
+            reply=string(data,'reply',12)
+            require(reply in ('now','later','pass'))
+            require(item['status']=='waiting' or reply=='pass','已回应',409)
+            item['status']=reply
+        else:
+            require(item['status']!='waiting','请先回应',409)
+            if me not in item['votes']:
+                item['votes'].append(me)
+            if len(item['votes'])==2:
+                item['status']='met'
+        return
     if action == 'reward':
         require(t['reward'] and day in t['rewards'], '当天尚未全部完成',409)
         votes = t['rewards'][day]
@@ -129,6 +158,11 @@ def transition(room, me, data, now):
             record['note']=''
         else:
             require(t['who']!=me,'需要伙伴操作',403)
+            if action=='cheer' and 'cheer' not in record:
+                phrase=string(data,'phrase',12,'')
+                require(phrase in ('','effort','share','retry'))
+                if phrase:
+                    record['phrase']=phrase
             record[action]=True
         return
     require(day in (today,yesterday),'仅可补做昨天的任务',409)

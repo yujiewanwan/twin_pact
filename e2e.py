@@ -24,7 +24,7 @@ def run(browser,url,server):
     def open_page(w,h):
         p=browser.new_page(viewport=dict(width=w,height=h),has_touch=w<1000)
         p.on('pageerror',lambda err:errors.append(str(err)))
-        p.on('console',lambda msg:errors.append(msg.text) if msg.type=='error' else None)
+        p.on('console',lambda msg:errors.append(msg.text+' '+msg.location.get('url','')) if msg.type=='error' else None)
         p.set_default_timeout(9500)
         p.goto(url)
         fits(p)
@@ -108,8 +108,17 @@ def run(browser,url,server):
         c.set_viewport_size(dict(width=w,height=h))
         fits(c)
     with fixture() as model:
+        # Java reads its model configuration at startup. Park active pages
+        # during the deliberate restart so their pollers do not hit a closed port.
+        restart=getattr(server,'restart_for_model',False)
+        if restart:
+            for page in (a,b,c):
+                page.goto('about:blank')
         server.model=model.config
-        c.reload()
+        if restart:
+            c.goto(url)
+        else:
+            c.reload()
         click(c,'＋ 新约定')
         expect(c.locator('#availability')).to_contain_text('fiction-test')
         c.fill('#phrase','读故事')
@@ -122,7 +131,8 @@ def run(browser,url,server):
         click(c,'同意发送这句话，请模型起草')
         expect(c.locator('#hint')).to_contain_text('未生成模型草稿')
         expect(c.locator('[name=title]')).to_have_value('读星星故事')
-        assert len(errors)==1 and '502' in errors.pop()
+        assert len(errors)==1 and '502' in errors[0],errors
+        errors.clear()
         c.fill('#phrase','每天练琴')
         click(c,'用本地规则')
         expect(c.locator('[name=title]')).to_have_value('练琴')

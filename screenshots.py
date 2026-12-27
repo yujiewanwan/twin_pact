@@ -33,7 +33,7 @@ def shoot(page,path):
     }""")
     print(path,info)
     assert min(info['minTarget'])>=44
-    page.screenshot(path=str(path),full_page=True)
+    page.screenshot(path=str(path),full_page=path.name not in ('phone.png','timer.png','editor.png','history.png'))
 
 
 def run(browser,url,clock,out):
@@ -60,12 +60,24 @@ def run(browser,url,clock,out):
         api(a,'done',day=day,id=1,at=f'{i:02}:00')
     api(b,'done',day=day,id=2,at='14:00',note='今天读完了小狐狸的故事！')
     api(a,'cheer',day=day,id=2,at='14:00')
+    api(b,'ask',day=day,id=3,kind='listen')
     for page,name in [(a,'desktop'),(b,'ipad')]:
         page.reload()
-        expect(page.get_by_text('练琴 20 分钟')).to_be_visible()
+        expect(page.get_by_text('练琴 20 分钟',exact=True)).to_be_visible()
         shoot(page,out/(name+'.png'))
     a.set_viewport_size(dict(width=390,height=844))
     shoot(a,out/'phone.png')
+    click(b,'专注计时')
+    click(b,'开始计时')
+    shoot(b,out/'timer.png')
+    click(b,'结束计时')
+    api(a,'respond',day=day,id=3,reply='now')
+    api(a,'met',day=day,id=3)
+    api(b,'met',day=day,id=3)
+    a.reload()
+    click(a,'足迹')
+    expect(a.get_by_text('一起做过的事')).to_be_visible()
+    shoot(a,out/'history.png')
     click(b,'＋ 新约定')
     b.fill('#phrase','工作日每隔一小时走一走')
     click(b,'用本地规则')

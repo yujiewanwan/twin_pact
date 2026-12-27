@@ -51,9 +51,11 @@ class Restart(unittest.TestCase):
                             post('a','propose',title='读书',who=1,every=0,
                                  time='07:00',days=list(range(7)))
                             day=post('b','accept',id=1)['day']
+                            post('b','ask',id=1,day=day,kind='quiz')
                             post('b','done',id=1,day=day,at='07:00',note='读完了')
                         else:
                             r=post('a','status')
+                            self.assertEqual(r['tasks'][0]['moments'][day]['kind'],'quiz')
                             self.assertEqual(r['tasks'][0]['records'][day]['07:00']['note'],'读完了')
                             self.assertEqual(post('b','status')['me'],1)
                     finally:

@@ -10,7 +10,7 @@ if __name__=='__main__':
     py=sys.executable
     steps=[['node','--check','app.js'],[py,'-m','unittest','-v'],
            [py,'-S','-m','unittest','-v']]+[[py,'-u',file+'.py']
-                    for file in ('race','e2e','regression','screenshots')]
+                    for file in ('race','e2e','regression','companion_e2e','screenshots')]
     with (ROOT/'verification.txt').open('w',encoding='utf8') as file:
         def emit(line):
             print(line,flush=True)

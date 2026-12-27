@@ -20,7 +20,7 @@ import re
 from model import Problem, require, string, transition
 
 ZONES = available_timezones()
-FILES = {'/':('index.html','text/html'), '/app.js':('app.js','text/javascript'),
+FILES = {'/insights.js':('insights.js','text/javascript'),'/valley.png':('valley.png','image/png'),'/':('index.html','text/html'), '/app.js':('app.js','text/javascript'),
          '/style.css':('style.css','text/css')}
 
 
